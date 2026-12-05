@@ -62,7 +62,8 @@
     "test:coverage": "vitest --coverage"
   },
   "overrides": {
-    "minimatch": "9.0.9"
+    "minimatch": "9.0.9",
+    "ws": "8.23.1"
   },
   "browserslist": {
     "production": [
