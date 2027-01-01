@@ -111,7 +111,7 @@ const siteOf = from => { const host = (from.toLowerCase().match(/@([a-z0-9.-]+)/
 // A tap with no link opens this artifact in Claude. So each package has one: its order, else the shop's own list of orders or site, else a search for the shop.
 const open = p => p.shop === "AliExpress" ? (p.order ? "https://www.aliexpress.com/p/order/detail.html?orderId=" + p.order : "https://www.aliexpress.com/p/order/index.html")
   : p.shop === "Amazon" ? (p.order ? "https://www.amazon.com/your-orders/order-details?orderID=" + p.order : "https://www.amazon.com/gp/css/order-history")
-  : p.order && (p.site === "yoshiparts.com" || /^yoshiparts/i.test(p.shop)) ? "https://yoshiparts.com/order/" + p.order : SITES[p.site] || "https://www.google.com/search?q=" + encodeURIComponent(p.shop);
+  : p.order && (p.site === "yoshiparts.com" || /^yoshiparts/i.test(p.shop)) ? "https://yoshiparts.com/order/" + p.order : p.site === "ilsar.com" && /^\d+$/.test(p.order) ? "https://ilsar.com/my-account/view-order/" + p.order + "/" : SITES[p.site] || "https://www.google.com/search?q=" + encodeURIComponent(p.shop);
 const linked = (p, label) => Link(open(p), label);
 const orderIn = (p, body) => (body.match(p.shop === "Amazon" ? /\b(\d{3}-\d{7}-\d{7})\b/ : /[?&]o_ids=(\d{10,20})/) || [])[1] || "";
 const t = (s, font, weight, o = {}) => Text(s, { font, weight, color: INK, lineLimit: 1, ...o });
