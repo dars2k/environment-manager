@@ -1,19 +1,21 @@
 {
- "skill": "97be1c24.45591634",
+ "skill": "97be1c24.0d6b324f",
  "harness": "1.1",
  "name": "My Packages",
- "prompt": "a widget to my iphone about tracking packages, beautiful ui, simple, show only tracked packages name and what they include, from Gmail. The dark look with one package large, with an emoji for each category of the items ordered. Arrows to see more packages, sorted by stage: those that arrive first stand first",
+ "prompt": "a widget to my iphone about tracking packages, beautiful ui, simple, show only tracked packages name and what they include, from Gmail. The dark look with one package large, with a clean flat icon for each category of the items ordered. Arrows to see more packages, sorted by stage: those that arrive first stand first. Orders from any shop or courier, not only AliExpress and Amazon. The estimated day and time of arrival or the day it shipped. The real names of the items. Delivered packages go a day after delivery. A tap on a package opens its own order, else no link.",
  "look": {
   "level": 3,
   "style": "Dark focus",
   "idea": "Which package is coming and what is inside",
-  "hero": "The shop name, large, with category emoji",
+  "hero": "The shop name, large, with category icons",
   "archetype": "headline",
   "palette": "near-black, white ink, gray contents",
   "type": "default, 28 bold over 15"
  },
  "hosts": [
-  "mail.google.com"
+  "www.aliexpress.com",
+  "www.amazon.com",
+  "yoshiparts.com"
  ],
  "location": false,
  "settings": [],

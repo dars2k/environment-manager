@@ -1,0 +1,49 @@
+// node any.test.js widget.js : other shops, dates, expiry. Invented mail only.
+const vm=require('vm'),fs=require('fs');const src=fs.readFileSync(process.argv[2],'utf8');const DAY=864e5,NOW=Date.parse('2027-01-05T10:00:00Z');
+let pass=0,fail=0;const ok=(n,c,x)=>{c?pass++:(fail++,console.log('FAIL',n,x===undefined?'':JSON.stringify(x)))};
+const iso=d=>new Date(NOW-d*DAY).toISOString();
+function make(main,rest,bodies,ask,onSearch){const g={console,Intl,Date,JSON,Math,store:{},asks:[],gets:[],calls:0};
+ const N=(type)=>(...a)=>({type,a});for(const k of ['VStack','HStack','ZStack','Text','Icon','Button','Link','List','Header','Spacer','Circle','Capsule'])g[k]=N(k);
+ g.storage={get:(k,d)=>k in g.store?JSON.parse(g.store[k]):d,set:(k,v)=>{g.store[k]=JSON.stringify(v)}};
+ g.connector={call:async(t,i)=>{g.calls++;if(t==='search_threads'){const other=i.query.includes('-from:amazon');if(onSearch)onSearch(other);return{data:{threads:(other?g.rest:g.main)}}}g.gets.push(i.threadId);const b=bodies[i.threadId];const th=[...g.main,...g.rest].find(x=>x.id===i.threadId);return{data:{messages:th.messages.map(m=>({...m,plaintextBody:b||''}))}}}};
+ g.main=main;g.rest=rest;g.claude={ask:async(p,o)=>{g.asks.push([p,o]);return ask(p,o)}};
+ vm.createContext(g);vm.runInContext(src.replace(/^widget = /m,'globalThis.widget = ')+'\n;globalThis.api={dateOf,arriving,contents,kindsOf,shown,plain,focusOf,open}',g);
+ const ctx={state:JSON.parse(JSON.stringify(g.widget.initialState)),family:'medium',width:342,height:162,now:NOW,locale:'en-US',timeZone:'Asia/Jerusalem',settings:{showCompleted:true}};return{g,ctx}}
+const T=(id,d,sender,subject)=>({id,messages:[{id,date:iso(d),sender,subject}]});
+const J=o=>JSON.stringify(o);
+(async()=>{
+ const parse=p=>p.split('\nMAIL ').slice(1);
+ const brain=p=>J(parse(p).map((m,i)=>{const n=i+1;
+  if(/Order X1 paid/.test(m))return{n,order:true,shop:'NutsBolts',courier:false,number:'X1',stage:0,done:false,issue:false,by:'',items:['Denso Oil Filter 90915'],icons:['Car']};
+  if(/Order X1 shipped/.test(m))return{n,order:true,shop:'NutsBolts',courier:false,number:'X1',stage:1,done:false,issue:false,by:'2027-01-07',time:'14:00-21:00',items:[],icons:[]};
+  if(/חבילה/.test(m))return{n,order:true,shop:'AliExpress',courier:true,number:'RN1',stage:4,items:[],icons:[]};
+  if(/הזמנה/.test(m))return{n,order:true,shop:'חנות הכל',courier:false,number:'77',stage:5,items:['מנורת שולחן'],icons:['Home'],by:'2027-01-06'};
+  return{n,order:false}}));
+ let {g,ctx}=make([],[T('a',4,'x@nuts.example','Order X1 paid'),T('b',1,'x@nuts.example','Order X1 shipped'),T('c',1,'p@post.example','חבילה'),T('d',2,'s@il.example','הזמנה 77'),T('e',1,'r@rest.example','table order')],{a:'see https://x.example/?otp=12345 now'},brain);
+ await g.widget.load(ctx);let P=ctx.state.packs;
+ ok('two shops',P.length===2,P.map(p=>p.shop));ok('soonest first',P[0].shop==='חנות הכל',P.map(p=>p.shop));
+ const nb=P.find(p=>p.shop==='NutsBolts');ok('joined stage',nb.stage===1,nb);ok('item kept',nb.items[0]==='Denso Oil Filter 90915',nb.items);ok('icon',g.api.kindsOf(nb)[0][0]==='car');
+ ok('date+time',g.api.dateOf(ctx,nb)==='Arrives Thu, Jan 7, 14:00-21:00',g.api.dateOf(ctx,nb));ok('tomorrow',g.api.dateOf(ctx,P[0])==='Arrives tomorrow',g.api.dateOf(ctx,P[0]));
+ ok('no link tokens sent',!g.asks.some(a=>/otp|https/.test(a[0])));ok('limit 8',g.calls<=8,g.calls);
+ const n=g.asks.length;await g.widget.load(ctx);ok('asked once',g.asks.length===n,g.asks.length);
+ // bad answers, then no endless asking; main search still shows
+ let b=make([T('m',1,'shipment-tracking@amazon.com','Shipped 4 items: Automotive')],[T('a',1,'x@y.example','Order paid')],{m:'x\nArriving Thursday\nOrder #\n111-1111111-1111111'},()=>'sorry');
+ for(let i=0;i<6;i++)await b.g.widget.load(b.ctx);ok('2 tries at most',b.g.asks.length===2,b.g.asks.length);ok('amazon stays',b.ctx.state.packs.length===1);ok('amazon day',b.g.api.dateOf(b.ctx,b.ctx.state.packs[0])==='Arrives Thu, Jan 7',b.g.api.dateOf(b.ctx,b.ctx.state.packs[0]));ok('amazon text',b.g.api.contents(b.ctx.state.packs[0],27)==='4 items: Automotive');
+ ok('amazon link',b.g.api.open(b.ctx.state.packs[0])==='https://www.amazon.com/your-orders/order-details?orderID=111-1111111-1111111');ok('unknown shop has no link',g.api.open(nb)==='');
+ let l=make([T('1',3,'transaction@notice.aliexpress.com','Package AB001234567 is out for delivery')],[],{'1':'[x](https://www.aliexpress.com/a?b=1&o_ids=1111111111111111&c=2)\n| | Desk Lamp x1 | | . |'},()=>'[]');await l.g.widget.load(l.ctx);ok('ali link',l.g.api.open(l.ctx.state.packs[0]).endsWith('orderId=1111111111111111'));
+ let f=make([T('m',1,'shipment-tracking@amazon.com','Shipped 1 item: Books')],[T('a',1,'x@y.example','Order paid')],{},()=>{throw new Error('busy')});await f.g.widget.load(f.ctx);ok('ask down',f.ctx.state.packs.length===1);
+ // many mails fill up over loads
+ const many=Array.from({length:20},(_,i)=>T('k'+i,i/2,'s'+i+'@x.example','Order K'+i));let m=make([],many,{},p=>J(parse(p).map((x,i)=>({n:i+1,order:true,shop:'S',number:/Order (K\d+)/.exec(x)[1],stage:1,items:['Thing'],icons:[]}))));
+ for(let i=0;i<4;i++){const c=m.g.calls;await m.g.widget.load(m.ctx);ok('calls',m.g.calls-c<=8,m.g.calls-c)}ok('all 20',m.ctx.state.packs.length===20,m.ctx.state.packs.length);
+ // delivered: a day
+ const del=d=>make([T('m',d,'order-update@amazon.com','Delivered 1 item: Books')],[],{},()=>'[]');
+ let y=del(0.9);await y.g.widget.load(y.ctx);ok('kept 22h',y.g.api.shown(y.ctx).length===1);y.ctx.now+=0.2*DAY;ok('gone after a day, no load',y.g.api.shown(y.ctx).length===0);ok('timeline has it',y.g.widget.timeline({...y.ctx,now:NOW}).some(e=>Math.abs(e.at-(NOW+0.1*DAY))<5000));
+ // swallow bug
+ let z=make([T('1',12,'shipment-tracking@amazon.com','Shipped 1 item: Books'),T('2',10,'order-update@amazon.com','Delivered 1 item: Books'),T('3',1,'shipment-tracking@amazon.com','Shipped 1 item: Books')],[],{},()=>'[]');await z.g.widget.load(z.ctx);ok('new one is on its way',z.ctx.state.packs.length===1&&!z.ctx.state.packs[0].done,z.ctx.state.packs);
+ // arriving forms
+ const at=Date.parse('2026-12-29T09:13:41Z'),d=x=>{const v=g.api.arriving(x,at,'Asia/Jerusalem');return v?new Date(v).toISOString().slice(0,10):0};
+ for(const[x,e]of[['Arriving Thursday','2026-12-31'],['Arriving tomorrow','2026-12-30'],['Arriving today','2026-12-29'],['Arriving January 5','2027-01-05'],['Arriving Monday, January 4','2027-01-04'],['Arriving January 5 - January 9','2027-01-09'],['Arriving Jan 5 - 9','2027-01-09'],['nothing',0]])ok(x,d(x)===e,d(x));
+ // focus comes back
+ let q=make([T('1',3,'transaction@notice.aliexpress.com','Package AB001234567 is out for delivery'),T('2',3,'transaction@notice.aliexpress.com','Package AB001234568: in your country/region')],[],{},()=>'[]');await q.g.widget.load(q.ctx);q.g.widget.actions.turn(q.ctx,{by:1});ok('turned',q.g.api.focusOf(q.ctx,q.g.api.shown(q.ctx))===1);q.ctx.now+=11*6e4;ok('back to first',q.g.api.focusOf(q.ctx,q.g.api.shown(q.ctx))===0);
+ let o=make([T('m',3,'shipment-tracking@amazon.com','Shipped 1 item: Books')],[T('b',1,'x@nuts.example','Order X1 shipped')],{m:'Arriving Wednesday\nOrder #\n111-1111111-1111111'},p=>J([{n:1,order:true,shop:'NutsBolts',number:'X1',stage:1,by:'2027-01-12',items:['Bolt'],icons:[]}]));await o.g.widget.load(o.ctx);ok('day read in this load sorts',o.ctx.state.packs[0].shop==='Amazon',o.ctx.state.packs.map(p=>p.shop));
+ console.log(pass+' passed, '+fail+' failed')})().catch(e=>{console.log(e);process.exit(1)});
