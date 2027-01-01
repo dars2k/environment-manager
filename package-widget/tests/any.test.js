@@ -7,7 +7,7 @@ function make(main,rest,bodies,ask,onSearch){const g={console,Intl,Date,JSON,Mat
  g.storage={get:(k,d)=>k in g.store?JSON.parse(g.store[k]):d,set:(k,v)=>{g.store[k]=JSON.stringify(v)}};
  g.connector={call:async(t,i)=>{g.calls++;if(t==='search_threads'){const other=i.query.includes('-from:amazon');if(onSearch)onSearch(other);return{data:{threads:(other?g.rest:g.main)}}}g.gets.push(i.threadId);const b=bodies[i.threadId];const th=[...g.main,...g.rest].find(x=>x.id===i.threadId);return{data:{messages:th.messages.map(m=>({...m,plaintextBody:b||''}))}}}};
  g.main=main;g.rest=rest;g.claude={ask:async(p,o)=>{g.asks.push([p,o]);return ask(p,o)}};
- vm.createContext(g);vm.runInContext(src.replace(/^widget = /m,'globalThis.widget = ')+'\n;globalThis.api={dateOf,arriving,contents,kindsOf,shown,plain,focusOf,open}',g);
+ vm.createContext(g);vm.runInContext(src.replace(/^widget = /m,'globalThis.widget = ')+'\n;globalThis.api={dateOf,arriving,contents,kindsOf,shown,plain,focusOf,open,isLive,checked}',g);
  const ctx={state:JSON.parse(JSON.stringify(g.widget.initialState)),family:'medium',width:342,height:162,now:NOW,locale:'en-US',timeZone:'Asia/Jerusalem',settings:{showCompleted:true}};return{g,ctx}}
 const T=(id,d,sender,subject)=>({id,messages:[{id,date:iso(d),sender,subject}]});
 const J=o=>JSON.stringify(o);
@@ -57,4 +57,15 @@ const J=o=>JSON.stringify(o);
  {const big=Array.from({length:70},(_,i)=>T('z'+i,i/4,'transaction@notice.aliexpress.com','Package AB00'+String(1000000+(i<60?i%6:i))+(': in your country/region')));let w=make([],[T('a',1,'x@nuts.example','Order X1 shipped')],{},brain);let n=0;
  w.g.connector.call=async(t,i)=>{if(t==='search_threads'){n++;if(i.query.includes('-from:amazon'))return{data:{threads:w.g.rest}};const f=+(i.pageToken||0);return{data:{threads:big.slice(f,f+50),...(f+50<big.length?{nextPageToken:String(f+50)}:{})}}}return{data:{messages:w.g.rest[0].messages.map(m=>({...m,plaintextBody:'x'}))}}};
  for(let k=0;k<4;k++){n=0;await w.g.widget.load(w.ctx);ok('2 searches',n<=2,n);w.ctx.now+=30*6e4}ok('16 + the other shop',w.ctx.state.packs.length===17,w.ctx.state.packs.length);}
+ // AliExpress sends no "delivered" for some: the completed order closes the package
+ {const A='transaction@notice.aliexpress.com',O='1111111111111111',O2='2222222222222222',body=o=>'[x](https://www.aliexpress.com/a?b=1&o_ids='+o+'&c=2)\n| | Desk Lamp x1 | | . |';
+ const go=async(orders,done,o={})=>{const w=make([T('1',o.age||30,A,'Package AP00000000000001 has an update'),...done.map(([x,d,s],i)=>T('d'+i,d,A,'Order '+x+': '+(s||'how did it go?')))],[],{'1':body(orders)},()=>'[]');const q=[];const was=w.g.connector.call;w.g.connector.call=async(t,i)=>{const r=await was(t,i);if(t!=='search_threads')return r;q.push(i.query);return{data:{threads:(r.data.threads||[]).filter(h=>h.messages.every(m=>{const n=(m.subject.match(/^Order (\d+)/)||[])[1];return !n||i.query.includes('subject:'+n)}))}}};await w.g.widget.load(w.ctx);w.ctx.now+=18e5;await w.g.widget.load(w.ctx);return{w,q,p:w.ctx.state.packs}};
+ let a=await go(O,[[O,12]]);ok('completed order gone',a.p.length===0,a.p);for(let k=0;k<4;k++){a.w.ctx.now+=18e5;await a.w.g.widget.load(a.w.ctx);ok('does not come back',a.w.ctx.state.packs.length===0,a.w.ctx.state.packs)}ok('asked by number',a.q.some(x=>x.includes('subject:'+O)));
+ a=await go(O,[[O,0.3]]);ok('completed today: delivered',a.p.length===1&&a.p[0].done);a.w.ctx.now+=18e5;await a.w.g.widget.load(a.w.ctx);ok('still delivered',a.w.ctx.state.packs[0].done);a.w.ctx.now+=864e5;await a.w.g.widget.load(a.w.ctx);ok('and gone a day later',a.w.ctx.state.packs.length===0);
+ a=await go(O,[[O2,12]]);ok('another order closes nothing',a.p.length===1&&!a.p[0].done);
+ a=await go(O,[[O,12,'awaiting confirmation']]);ok('awaiting confirmation is no proof',a.p.length===1&&!a.p[0].done);
+ a=await go(O+','+O2,[[O,12]]);ok('2 orders, 1 completed: stays',a.p.length===1&&!a.p[0].done,a.p);
+ a=await go(O+'%2C'+O2,[[O,12],[O2,11]]);ok('2 orders, both completed: gone',a.p.length===0,a.p);
+ const old=make([T('1',30,A,'Package AP00000000000001 has an update'),T('d',12,A,'Order '+O+': how did it go?')],[],{},()=>'[]');old.ctx.state={packs:[{key:'AP00000000000001',shop:'AliExpress',done:false,stage:1,at:old.ctx.now-30*864e5,since:old.ctx.now-30*864e5,items:['Lamp'],order:O,mail:'1'}],at:1,focus:null,focusAt:0};await old.g.widget.load(old.ctx);ok('a list saved by the last version: gone at the first load',old.ctx.state.packs.length===0,old.ctx.state.packs);
+ const live=old.g.api.isLive,P=(shop,d)=>live({shop,stage:1,done:false,at:old.ctx.now-d*864e5},old.ctx.now);ok('small shop 3 weeks',P('Nuts',20)&&!P('Nuts',22)&&P('AliExpress',40));ok('AMZON courier',old.g.api.checked({n:1,order:true,shop:'AMZON',courier:true,number:'1'},{th:'x'})===null);}
  console.log(pass+' passed, '+fail+' failed')})().catch(e=>{console.log(e);process.exit(1)});

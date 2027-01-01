@@ -3,7 +3,10 @@ const settingsOf = ctx => ctx.settings ?? Object.fromEntries(Object.entries(widg
 const INK = "#FFFFFF", GRAY = "#B4BCC8", MUTED = "#8F98A6", OFF = "#FFFFFF4D", KEY = "#2A303A", GROUND = "#101317";
 const FULL = { maxWidth: "infinity", maxHeight: "infinity" }, LEFT = { maxWidth: "infinity", frameAlign: "leading" };
 const EVERY = 30, DAY = 86400000, STALE = EVERY * 6 * 60000, KEEP = DAY, MOST = 20, LOOK = 600000, TRIES = 2;
-const QUERY = 'newer_than:45d {from:transaction@notice.aliexpress.com from:shipment-tracking@amazon.com from:order-update@amazon.com} {subject:package subject:shipped subject:delivered subject:delivery subject:arriving} -subject:"delivery updates" -subject:"order shipped" -subject:coupon';
+const TRACKED = '{from:transaction@notice.aliexpress.com from:shipment-tracking@amazon.com from:order-update@amazon.com} {subject:package subject:shipped subject:delivered subject:delivery subject:arriving} -subject:"delivery updates" -subject:"order shipped" -subject:coupon';
+// AliExpress does not always send "delivered". It asks "how did it go?" once an order is completed: that is looked up for the orders still on the way.
+const queryFor = orders => "newer_than:45d " + (orders.length ? "{(" + TRACKED + ') (from:transaction@notice.aliexpress.com subject:"how did it go" {' + orders.map(o => "subject:" + o).join(" ") + "})}" : TRACKED);
+const ordersOf = p => (p.orders?.length ? p.orders : p.order ? [p.order] : []);
 // Every other shop and courier, by the words of their subjects, in English and Hebrew.
 const WORDS = ["order", "ordered", "shipped", "shipping", "shipment", "package", "parcel", "delivery", "delivered", "tracking", "dispatched", '"on its way"', "הזמנה", "הזמנתך", "ההזמנה", "הזמנתכם", "משלוח", "המשלוח", "חבילה", "החבילה", "נשלחה"];
 const OTHERS = "newer_than:45d -in:sent -category:promotions -category:social -from:mailer-daemon -from:aliexpress.com -from:amazon.com {" + WORDS.map(w => "subject:" + w).join(" ") + "}";
@@ -65,14 +68,14 @@ const plain = b => b.replace(/\(?<?https?:\/\/[^\s)>]+[)>]?/g, " ").replace(/\[i
 const answers = text => { let a = null; try { a = JSON.parse(text.slice(text.indexOf("["), text.lastIndexOf("]") + 1)); } catch {} if (!Array.isArray(a)) throw new Error("unusable answer"); return a; };
 const checked = (x, mail) => { if (!x || x.order !== true || !str(x.shop).trim()) return null; const words = v => (Array.isArray(v) ? v : []).filter(w => typeof w === "string" && w.trim()).map(w => w.trim().slice(0, 60));
   // AliExpress and Amazon send their own mails: the courier's would be a second row for the same package.
-  if (x.courier === true && /aliexpress|amazon|amzn/i.test(x.shop)) return null;
+  if (x.courier === true && /ali\s?express|ama?zon|amzn/i.test(x.shop)) return null;
   const shop = x.shop.trim().slice(0, 30), number = String(x.number ?? "").replace(/[^\p{L}\d-]/gu, "").slice(0, 40);
   return { order: /^[A-Za-z0-9-]+$/.test(number) ? number : "", key: number || shop.toLowerCase() + " " + mail.th, shop, done: x.done === true, issue: x.issue === true, stage: Math.max(0, Math.min(7, Math.round(Number(x.stage) || 0))), by: Date.parse(str(x.by) + "T20:00:00Z") || 0, time: (str(x.time).match(/^\d{1,2}:\d\d(\s?[-–]\s?\d{1,2}:\d\d)?$/) || [""])[0], items: words(x.items).slice(0, 8), icons: words(x.icons).slice(0, 3) }; };
 const askOf = async mails => { const text = "What does each of these mails say about a delivery?\n" + mails.map((m, i) => `\nMAIL ${i + 1}, sent ${new Date(m.at).toISOString().slice(0, 10)}, from ${m.from.slice(0, 80)}, subject: ${m.subject.slice(0, 150)}\n${m.body.slice(0, 2300)}\n`).join("");
   const list = answers(await claude.ask(text, { system: RULES, maxTokens: 1500 })); return mails.map((m, i) => { const x = list.find(a => a && a.n === i + 1); if (!x) throw new Error("unusable answer"); return checked(x, m); }); };
 
-// Delivered packages go a day after delivery. An order with no news goes some days after its day, or after its time.
-const isLive = (p, now) => (p.done ? now - (p.doneAt || p.at) < KEEP : p.by ? now < p.by + (p.time ? 1 : p.stage === 7 ? 4 : 10) * DAY || now - p.at < 2 * DAY : now - p.at < (p.stage > 3 ? 21 : 45) * DAY);
+// Delivered packages go a day after delivery. An order with no news goes some days after its day, or after its time. Most small shops never write that it came: 3 weeks.
+const isLive = (p, now) => (p.done ? now - (p.doneAt || p.at) < KEEP : p.by ? now < p.by + (p.time ? 1 : p.stage === 7 ? 4 : 10) * DAY || now - p.at < 2 * DAY : now - p.at < (p.stage > 3 || !/^(AliExpress|Amazon)$/.test(p.shop) ? 21 : 45) * DAY);
 const shown = ctx => ctx.state.packs.filter(p => isLive(p, ctx.now) && (!p.done || settingsOf(ctx).showCompleted));
 // An arrow turns to another package for 10 minutes. Then the one that arrives first is back.
 const focusOf = (ctx, list) => (ctx.now - ctx.state.focusAt < LOOK ? Math.max(0, list.findIndex(p => p.key === ctx.state.focus)) : 0);
@@ -160,14 +163,21 @@ widget = {
       if (!Array.isArray(list)) throw new Error("search_threads gave another shape"); return { next: str(d.nextPageToken), list: list.filter(Boolean).flatMap(th => (Array.isArray(th.messages) ? th.messages : []).filter(Boolean).map(m => [m, th])) }; };
     const eventsIn = list => list.map(([m, th]) => eventOf(m, th)).filter(Boolean);
     // 2 searches in a load at most. With over 50 threads, the second one takes the older page every 3 hours, and that page is kept.
-    const first = await find(QUERY), main = eventsIn(first.list), ids = new Set(main.map(e => e.id)); let older = first.next ? storage.get("older1", { at: 0, events: [] }) : { at: 0, events: [] }, rest = null;
-    if (first.next && !(ctx.now - older.at < 3 * 3600000)) { try { older = { at: ctx.now, events: eventsIn((await find(QUERY, first.next)).list) }; } catch {} } else { try { rest = (await find(OTHERS)).list; } catch {} }
+    const QUERY = queryFor([...new Set(ctx.state.packs.filter(p => p.shop === "AliExpress" && !p.done).flatMap(ordersOf))].slice(0, 30));
+    // The packages closed so far are kept, so that their old mails do not bring them back.
+    const completed = {}, closed = Object.fromEntries(Object.entries(storage.get("closed1", {})).filter(([, at]) => ctx.now - at < 60 * DAY));
+    const note = list => { for (const [m] of list) { const o = str(m.sender).includes("aliexpress") && str(m.subject).match(/^Order (\d{10,20}): how did it go/i); if (o) completed[o[1]] = Date.parse(m.date) || ctx.now; } return list; };
+    const first = await find(QUERY), main = eventsIn(note(first.list)), ids = new Set(main.map(e => e.id)); let older = first.next ? storage.get("older1", { at: 0, events: [] }) : { at: 0, events: [] }, rest = null;
+    if (first.next && !(ctx.now - older.at < 3 * 3600000)) { try { older = { at: ctx.now, events: eventsIn(note((await find(QUERY, first.next)).list)) }; } catch {} } else { try { rest = (await find(OTHERS)).list; } catch {} }
     storage.set("older1", older);
+    const close = p => { const o = ordersOf(p); if (p.shop !== "AliExpress" || p.done) return p;
+      if (!closed[p.key] && o.length && o.every(x => completed[x] >= p.since)) closed[p.key] = Math.max(...o.map(x => completed[x]));
+      if (closed[p.key]) { p.done = true; p.issue = false; p.doneAt = closed[p.key]; } return p; };
     const nearest = (a, b) => a.done - b.done || (a.done ? b.at - a.at : daysLeft(a, ctx.now) - daysLeft(b, ctx.now) || b.stage - a.stage || a.since - b.since);
     const packsOf = mails => { const all = grouped([...main, ...older.events.filter(e => !e.id || !ids.has(e.id)), ...Object.values(mails).filter(m => m.r).map(m => ({ ...m.r, at: m.at, since: m.at, mail: m.th }))]);
       // A package whose older mails fell off the page keeps its row and its stage.
-      for (const p of ctx.state.packs) { const now = all[p.key]; if (now) { if (p.stage > now.stage && !(now.stage > 1 && now.stageAt > p.at)) now.stage = p.stage; if (!now.by) { now.by = p.by; now.time = p.time; } now.items = now.items?.length ? now.items : p.items; now.order = now.order || p.order; now.tries = p.tries; } else if (p.shop === "AliExpress" && !p.done) all[p.key] = p; }
-      return Object.values(all).filter(p => isLive(p, ctx.now)).sort(nearest).slice(0, MOST); };
+      for (const p of ctx.state.packs) { const now = all[p.key]; if (now) { if (p.stage > now.stage && !(now.stage > 1 && now.stageAt > p.at)) now.stage = p.stage; if (!now.by) { now.by = p.by; now.time = p.time; } now.items = now.items?.length ? now.items : p.items; now.order = now.order || p.order; now.orders = p.orders; now.tries = p.tries; } else if (p.shop === "AliExpress" && !p.done) all[p.key] = p; }
+      return Object.values(all).map(close).filter(p => isLive(p, ctx.now)).sort(nearest).slice(0, MOST); };
     // The mails of other shops: what Claude said, by mail. A sender of 3 mails that were no orders is not read again.
     const kept = storage.get("mails1", {}), mails = rest ? {} : kept;
     for (const [m, th] of rest || []) if (str(m.id) && !/@(\S+\.)?(aliexpress|amazon)\.com/.test(str(m.sender))) mails[m.id] = { ...(kept[m.id] || { n: 0 }), from: str(m.sender), at: Date.parse(m.date) || 0, th: str(th.id) };
@@ -175,7 +185,7 @@ widget = {
     const subjects = Object.fromEntries((rest || []).map(([m]) => [m.id, str(m.subject)]));
     const fresh = Object.entries(mails).filter(([id, m]) => id in subjects && m.r === undefined && m.n !== undefined && m.n < TRIES && !noise(m.from)).sort((a, b) => a[1].n - b[1].n || b[1].at - a[1].at);
     let packs = packsOf(mails);
-    const needs = p => p.shop === "Amazon" ? !p.order || (!p.done && !p.by && p.stage < 6) : p.shop === "AliExpress" && !p.items?.length;
+    const needs = p => p.shop === "Amazon" ? !p.order || (!p.done && !p.by && p.stage < 6) : p.shop === "AliExpress" && (!p.items?.length || (!p.done && !p.order && ctx.now - p.at > 5 * DAY));
     const bare = packs.filter(p => needs(p) && !(p.tries > 4)).sort((a, b) => (a.tries || 0) - (b.tries || 0)), forBare = Math.min(bare.length, fresh.length ? 3 : 6);
     const used = Math.min(fresh.length, 6 - forBare); let spare = 6 - forBare - used;
     const bodyOf = async id => { const r = (await connector.call("get_thread", { threadId: id, messageFormat: "PLAIN_TEXT" })).data; return r && Array.isArray(r.messages) ? r.messages : []; };
@@ -184,6 +194,7 @@ widget = {
       // The newest mail may name no items: an older one of the package does.
       if (p.shop !== "Amazon" && from.length > 1 && spare-- > 0 && !found.some(m => itemsIn(str(m.plaintextBody)).length)) found = await bodyOf(from[(n + 1) % from.length]);
       p.order = found.map(m => orderIn(p, str(m.plaintextBody))).find(Boolean) || p.order || "";
+      if (p.shop === "AliExpress") p.orders = [...new Set([...(p.orders || []), ...found.flatMap(m => [...str(m.plaintextBody).matchAll(/[?&]o_ids=((?:\d{10,20}(?:,|%2C)?)+)/gi)].flatMap(x => x[1].split(/,|%2C/i))).filter(Boolean)])].slice(0, 6);
       if (p.shop === "Amazon") { p.by = Math.max(0, ...found.map(m => arriving(str(m.plaintextBody), Date.parse(m.date) || p.at, ctx.timeZone))); return; }
       const all = found.map(m => itemsIn(str(m.plaintextBody))).sort((a, b) => b.length - a.length)[0] || []; if (all.length) p.items = all.slice(0, 8).map(x => [...x].slice(0, 80).join("")); } catch {} }));
     const read = (await Promise.all(fresh.slice(0, 6 - forBare).map(async ([id, m]) => { try { const hit = (await bodyOf(m.th)).find(x => x.id === id); return hit ? { ...m, id, subject: subjects[id], body: plain(str(hit.plaintextBody) || str(hit.snippet)) } : null; } catch { return null; } }))).filter(Boolean);
@@ -191,9 +202,9 @@ widget = {
       catch (e) { const no = /^(refused|empty|bad)|no text/.test(e.message); for (const m of batch) mails[m.id].n = no ? TRIES : mails[m.id].n + (e.message === "unusable answer" ? 1 : 0); } }));
     await fill; storage.set("mails1", mails);
     const filled = Object.fromEntries(packs.map(p => [p.key, p])); packs = packsOf(mails);
-    for (const p of packs) { const f = filled[p.key]; if (f) { p.items = p.items?.length ? p.items : f.items; p.by = p.by || f.by || 0; p.order = p.order || f.order || ""; p.tries = f.tries; } if (p.shop === "AliExpress") p.read = !!p.items?.length || p.tries > 4; }
+    for (const p of packs) { const f = filled[p.key]; if (f) { p.items = p.items?.length ? p.items : f.items; p.by = p.by || f.by || 0; p.order = p.order || f.order || ""; p.orders = f.orders; p.tries = f.tries; } if (p.shop === "AliExpress") p.read = !!p.items?.length || p.tries > 4; }
     // The days that were just read count for the order too.
-    ctx.state.packs = packs.sort(nearest); ctx.state.at = ctx.now;
+    ctx.state.packs = packs.map(close).filter(p => isLive(p, ctx.now)).sort(nearest); ctx.state.at = ctx.now; storage.set("closed1", closed);
   },
   timeline(ctx) { const at = [ctx.state.at ? ctx.state.at + STALE + 1000 : 0, ctx.state.focus ? ctx.state.focusAt + LOOK + 1000 : 0, ...ctx.state.packs.filter(p => p.done).map(p => p.at + KEEP + 1000)];
     return [...new Set(at)].filter(x => x > ctx.now).sort((a, b) => a - b).slice(0, 8).map(x => ({ at: x, state: {} })); },
