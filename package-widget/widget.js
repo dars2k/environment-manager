@@ -126,8 +126,8 @@ const dim = p => (p.done ? 0.62 : 1);
 const counted = n => n + (n === 1 ? " package" : " packages");
 
 const arrow = (way, by, d = 36) => Button({ action: "turn", args: { by } }, Icon(way, { label: by > 0 ? "Next package" : "Previous package", font: 17, weight: "semibold", color: INK, width: d, height: d, background: KEY, clip: "circle" }));
-const tick = (ctx, p) => (late(p, ctx.now) ? Button({ action: "arrived", args: { key: p.key, value: true } }, Icon("check", { label: "Mark as delivered", font: 17, weight: "semibold", color: GROUND, width: 36, height: 36, background: INK, clip: "circle" }))
-  : p.done && p.hand ? Button({ action: "arrived", args: { key: p.key, value: false } }, Icon("arrow-counter-clockwise", { label: "Undo delivered", font: 17, color: INK, width: 36, height: 36, background: KEY, clip: "circle" })) : null);
+const tick = (ctx, p, d = 36) => (late(p, ctx.now) ? Button({ action: "arrived", args: { key: p.key, value: true } }, Icon("check", { label: "Mark as delivered", font: 17, weight: "semibold", color: GROUND, width: d, height: d, background: INK, clip: "circle" }))
+  : p.done && p.hand ? Button({ action: "arrived", args: { key: p.key, value: false } }, Icon("arrow-counter-clockwise", { label: "Undo delivered", font: 17, color: INK, width: d, height: d, background: KEY, clip: "circle" })) : null);
 const reload = (o = {}) => Button({ action: "refresh" }, Icon("arrow-clockwise", { label: "Refresh", font: 17, color: GRAY, width: 36, height: 36, ...o }));
 // A flat tile: the icon in its color on a pale field of it. It stays readable on a tinted Home Screen.
 const tile = ([icon, label, tone], size, font, o = {}) => Icon(icon, { label, font, style: "fill", color: tone, width: size, height: size, background: { color: tone, opacity: 0.2 }, cornerRadius: Math.round(size * 0.28), privacy: true, ...o });
@@ -164,6 +164,14 @@ const row = (ctx, p, height, size, lines) => linked(p, HStack({ spacing: 12, hei
   VStack({ align: "leading", spacing: size > 13 ? 6 : 4, ...LEFT }, HStack({ spacing: 8, ...LEFT }, t(p.shop, size, "semibold", { privacy: true, opacity: dim(p), ...LEFT }), t(dateOf(ctx, p, true), size, "regular", { color: GRAY, privacy: true, fixedSize: true })), t(contents(p, lines > 1 ? 46 : size > 13 ? 27 : 30), size, "regular", { color: GRAY, lineLimit: lines, textAlign: "leading", privacy: true, ...LEFT }))));
 const others = (ctx, list, at, height, size, lines, head) => { const rest = list.filter((_, i) => i !== at); return List({ id: "packages", spacing: 0 }, head, rest.map(p => row(ctx, p, height, size, lines))); };
 
+// Medium: a list of all packages: up to 3 at once, else 2 on each page. At the right what matters most: a problem, the last steps, else the day.
+const news = (ctx, p) => (!p.done && (p.issue || p.stage > 5) ? stageWord(p) : late(p, ctx.now) ? "Did it arrive?" : dateOf(ctx, p, true));
+const slim = (ctx, p, height) => { const mark = tick(ctx, p, 32), hot = !p.done && (p.issue || p.stage > 5 || late(p, ctx.now));
+  return HStack({ spacing: 8, height, ...LEFT }, linked(p, HStack({ spacing: 10, height, ...LEFT }, tile(kindsOf(p)[0], 32, 17, { opacity: dim(p) }), VStack({ align: "leading", spacing: 4, ...LEFT },
+    HStack({ spacing: 8, ...LEFT }, t(p.shop, 13, "semibold", { privacy: true, opacity: dim(p), ...LEFT }), t(news(ctx, p), 13, hot ? "semibold" : "regular", { color: hot ? INK : GRAY, privacy: true, fixedSize: true })), t(contents(p, (/[\u0590-\u05ff]/.test((p.items || []).join()) ? 31 : 40) - (mark ? 8 : 0)), 13, "regular", { color: GRAY, privacy: true, minScale: 0.85, ...LEFT })))), mark); };
+const listed = (ctx, list, height) => { const old = ctx.now - ctx.state.at > STALE, paged = old || list.length > 3, room = Math.floor((paged ? height - 32 : height) / (paged ? 2 : list.length));
+  return List({ id: "all", spacing: 0 }, paged ? Header({ height: 32, spacing: 8 }, t(counted(list.length), 15, "semibold", { accentable: true, ...LEFT }), old ? Text({ date: ctx.state.at, style: "relative" }, { font: 13, color: MUTED, lineLimit: 1, fixedSize: true }) : null) : null, list.map(p => slim(ctx, p, room))); };
+
 const coming = ctx => ctx.state.packs.filter(p => !p.done && isLive(p, ctx.now));
 const lockLine = ctx => { const n = coming(ctx).length; return ctx.state.at ? (n ? counted(n) + " coming" : "No packages coming") : "Packages"; };
 
@@ -172,7 +180,7 @@ widget = {
   settings: { showCompleted: { title: "Show completed", type: "toggle", default: true } },
   initialState: { packs: [], at: 0, focus: null, focusAt: 0 },
   refreshMinutes: EVERY,
-  leftOut: { small: ["refresh", "arrived"], medium: ["refresh"] },
+  leftOut: { small: ["refresh", "arrived"], medium: ["refresh", "turn"] },
   async load(ctx) {
     const find = async (query, pageToken) => { const d = (await connector.call("search_threads", { query, pageSize: 50, view: "THREAD_VIEW_MINIMAL", ...(pageToken ? { pageToken } : {}) })).data, list = JSON.stringify(d) === "{}" ? [] : d && d.threads;
       if (!Array.isArray(list)) throw new Error("search_threads gave another shape"); return { next: str(d.nextPageToken), list: list.filter(Boolean).flatMap(th => (Array.isArray(th.messages) ? th.messages : []).filter(Boolean).map(m => [m, th])) }; };
@@ -238,6 +246,7 @@ widget = {
     if (!list.length) { const failed = !!ctx.loadError && !ctx.state.at;
       const [big, line] = failed ? ["No mail now", "Not loaded"] : !ctx.state.at ? ["Packages", "One moment"] : ["All here", "None coming"];
       return VStack(root, HStack({ align: "top", ...LEFT }, tile(BOX, small ? 32 : 56, small ? 17 : 34), Spacer(), key(list)), Spacer(), t(big, small ? 17 : 28, "bold", { accentable: true }), t(line, small ? 13 : 15, "regular", { color: GRAY })); }
+    if (f === "medium" && list.length > 1) return VStack(root, listed(ctx, list, H));
     if (small || f === "medium") return VStack(root, hero(ctx, list, H, small));
     const at = focusOf(ctx, list), n = list.length - 1;
     if (f === "extraWide") return HStack({ ...root, spacing: 32 }, hero(ctx, list, H, false, true, !n), n ? ZStack({ align: "topTrailing", height: H, ...LEFT },
