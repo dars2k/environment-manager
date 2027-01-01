@@ -1,5 +1,5 @@
 {
- "skill": "97be1c24.2263734d",
+ "skill": "97be1c24.4c19d390",
  "harness": "1.1",
  "name": "My Packages",
  "prompt": "a widget to my iphone about tracking packages, beautiful ui, simple, show only tracked packages name and what they include, from Gmail. The dark look with one package large, with a clean flat icon for each category of the items ordered. Arrows to see more packages, sorted by stage: those that arrive first stand first. Orders from any shop or courier, not only AliExpress and Amazon. The estimated day and time of arrival or the day it shipped. The real names of the items. Delivered packages go a day after delivery. A tap on a package opens its own order, else the shop, never this artifact and never the mail inbox. When the day is over and no mail says that it was delivered, ask if it arrived, with a button to mark it delivered.",

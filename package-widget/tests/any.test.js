@@ -5,9 +5,9 @@ const iso=d=>new Date(NOW-d*DAY).toISOString();
 function make(main,rest,bodies,ask,onSearch){const g={console,Intl,Date,JSON,Math,store:{},asks:[],gets:[],calls:0};
  const N=(type)=>(...a)=>({type,a});for(const k of ['VStack','HStack','ZStack','Text','Icon','Button','Link','List','Header','Spacer','Circle','Capsule'])g[k]=N(k);
  g.storage={get:(k,d)=>k in g.store?JSON.parse(g.store[k]):d,set:(k,v)=>{g.store[k]=JSON.stringify(v)}};
- g.connector={call:async(t,i)=>{g.calls++;if(t==='search_threads'){const other=i.query.includes('-from:amazon');if(onSearch)onSearch(other);return{data:{threads:(other?g.rest:g.main)}}}g.gets.push(i.threadId);const b=bodies[i.threadId];const th=[...g.main,...g.rest].find(x=>x.id===i.threadId);return{data:{messages:th.messages.map(m=>({...m,plaintextBody:b||''}))}}}};
+ g.connector={call:async(t,i)=>{g.calls++;if(t==='search_threads'){const other=i.query.includes('-from:amazon');if(onSearch)onSearch(other);return{data:{threads:(other?g.rest:g.main)}}}g.gets.push(i.threadId);if(g.tooBig&&i.messageFormat==='FULL_CONTENT')throw new Error('over 256 KB');const b=bodies[i.threadId];const th=[...g.main,...g.rest].find(x=>x.id===i.threadId);return{data:{messages:th.messages.map(m=>({...m,plaintextBody:b||'',...(i.messageFormat==='FULL_CONTENT'&&g.html?{htmlBody:g.html[i.threadId]}:{})}))}}}};
  g.main=main;g.rest=rest;g.claude={ask:async(p,o)=>{g.asks.push([p,o]);return ask(p,o)}};
- vm.createContext(g);vm.runInContext(src.replace(/^widget = /m,'globalThis.widget = ')+'\n;globalThis.api={dateOf,arriving,contents,kindsOf,shown,plain,focusOf,open,isLive,checked,late,grouped,siteOf,SITES}',g);
+ vm.createContext(g);vm.runInContext(src.replace(/^widget = /m,'globalThis.widget = ')+'\n;globalThis.api={dateOf,arriving,contents,kindsOf,shown,plain,focusOf,open,isLive,checked,late,grouped,siteOf,SITES,textOf,partsIn}',g);
  const ctx={state:JSON.parse(JSON.stringify(g.widget.initialState)),family:'medium',width:342,height:162,now:NOW,locale:'en-US',timeZone:'Asia/Jerusalem',settings:{showCompleted:true}};return{g,ctx}}
 const T=(id,d,sender,subject)=>({id,messages:[{id,date:iso(d),sender,subject}]});
 const J=o=>JSON.stringify(o);
@@ -80,4 +80,20 @@ const J=o=>JSON.stringify(o);
  const all=Object.values(g([ev(n-9*864e5),ev(n-2*864e5),ev(n,true)],{[k0]:n-5*864e5}));ok('a new delivery goes to the new package',all.length===2&&all.find(x=>x.key!==k0).done&&!all.find(x=>x.key===k0).done,all);
  const P=(d,o={})=>w.g.api.late({shop:'Amazon',stage:1,by:n-d*864e5,at:n,...o},n);ok('not late before its day',!P(-1)&&P(0.1)&&!P(1,{stage:7})&&!P(1,{done:true}));
  const q=d=>w.g.api.isLive({shop:'Amazon',stage:1,by:n-d*864e5,at:n-9*864e5},n);ok('3 days to answer',q(2.9)&&!q(3.1));}
+ {// The items stand only in the HTML of the mail.
+  const HTML='<html><head><style>p{}</style></head><body><!--[if mso]><p>x</p><![endif]--><div style="display:none">Paid</div><p>Order <b>X1</b> paid. We&#39;re on it.</p><table><tr><td><p>Bracket Assy., Left</p><p>Brand Acme</p><p>Number 12345-ABC-000</p><table><tr><td><p>2 pc</p></td><td>$9.00</td></tr></table></td></tr><tr><td><p>Cap &amp; Seal</p><p>Brand Acme</p><p>Number 99887X1</p><p>1 pc</p></td></tr></table></body></html>';
+  const want=['2× Bracket Assy., Left 12345-ABC-000','Cap & Seal 99887X1'];
+  const none=p=>J([{n:1,order:true,shop:'NutsBolts',number:'X1',stage:0,items:[],icons:['Car']}]);
+  const box=()=>{const x=make([],[T('h1',1,'a@nuts.example','Order X1 paid')],{h1:'Order X1 paid'},none);x.g.html={h1:HTML};return x};
+  let x=box();await x.g.widget.load(x.ctx);ok('parts with their numbers',J(x.ctx.state.packs[0].items)===J(want),x.ctx.state.packs[0]);
+  ok('Claude gets the words of the HTML',/Bracket Assy., Left Brand Acme/.test(x.g.asks[0][0])&&!/<|mso|display/.test(x.g.asks[0][0]));
+  ok('number shows in medium',x.g.api.contents({items:[want[1]]},42)===want[1]);
+  const asks=x.g.asks.length;await x.g.widget.load(x.ctx);ok('read once',x.g.asks.length===asks);
+  // An order that an older version kept with no items is read once more, and stays in view meanwhile.
+  x=box();x.g.html={h1:HTML};x.g.store.mails1=J({h1:{n:0,from:'a@nuts.example',at:NOW-DAY,th:'h1',r:{order:'X1',key:'X1',shop:'NutsBolts',done:false,issue:false,stage:0,by:0,time:'',items:[],icons:['Car']}}});
+  await x.g.widget.load(x.ctx);ok('old order is read again',x.ctx.state.packs.length===1&&J(x.ctx.state.packs[0].items)===J(want),x.ctx.state.packs);
+  // Nothing in the HTML either: not again and again.
+  x=box();x.g.html={};await x.g.widget.load(x.ctx);const k=x.g.asks.length;await x.g.widget.load(x.ctx);await x.g.widget.load(x.ctx);ok('no items: no endless reading',x.g.asks.length===k,x.g.asks.length);
+  // Too large with its HTML: the plain text at the next load.
+  x=box();x.g.tooBig=true;await x.g.widget.load(x.ctx);await x.g.widget.load(x.ctx);ok('too large: plain text',x.ctx.state.packs.length===1,x.ctx.state.packs);}
  console.log(pass+' passed, '+fail+' failed')})().catch(e=>{console.log(e);process.exit(1)});

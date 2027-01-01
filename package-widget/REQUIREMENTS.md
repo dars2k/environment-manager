@@ -4,6 +4,7 @@ Read this before any change or review. QA goes through every line, and reports e
 
 ## What it shows
 1. Only tracked packages: the shop, and what is inside by the real item names, never a generic name if the mail has a better one.
+   A spare part shows its description and its part number (the small size: the description). Many shops list the items only in the HTML of the mail, so read that too.
 2. Simple, good-looking and dark, with one package large. Clean flat category icons: no emoji, nothing generic.
 3. More packages than fit: arrows to go through them. The package that arrives first stands first.
 4. On each package: the expected day and time, or the day it was ordered or shipped.
