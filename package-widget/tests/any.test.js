@@ -7,7 +7,7 @@ function make(main,rest,bodies,ask,onSearch){const g={console,Intl,Date,JSON,Mat
  g.storage={get:(k,d)=>k in g.store?JSON.parse(g.store[k]):d,set:(k,v)=>{g.store[k]=JSON.stringify(v)}};
  g.connector={call:async(t,i)=>{g.calls++;if(t==='search_threads'){const other=i.query.includes('-from:amazon');if(onSearch)onSearch(other);return{data:{threads:(other?g.rest:g.main)}}}g.gets.push(i.threadId);const b=bodies[i.threadId];const th=[...g.main,...g.rest].find(x=>x.id===i.threadId);return{data:{messages:th.messages.map(m=>({...m,plaintextBody:b||''}))}}}};
  g.main=main;g.rest=rest;g.claude={ask:async(p,o)=>{g.asks.push([p,o]);return ask(p,o)}};
- vm.createContext(g);vm.runInContext(src.replace(/^widget = /m,'globalThis.widget = ')+'\n;globalThis.api={dateOf,arriving,contents,kindsOf,shown,plain,focusOf,open,isLive,checked}',g);
+ vm.createContext(g);vm.runInContext(src.replace(/^widget = /m,'globalThis.widget = ')+'\n;globalThis.api={dateOf,arriving,contents,kindsOf,shown,plain,focusOf,open,isLive,checked,late,grouped,siteOf,SITES}',g);
  const ctx={state:JSON.parse(JSON.stringify(g.widget.initialState)),family:'medium',width:342,height:162,now:NOW,locale:'en-US',timeZone:'Asia/Jerusalem',settings:{showCompleted:true}};return{g,ctx}}
 const T=(id,d,sender,subject)=>({id,messages:[{id,date:iso(d),sender,subject}]});
 const J=o=>JSON.stringify(o);
@@ -29,7 +29,10 @@ const J=o=>JSON.stringify(o);
  // bad answers, then no endless asking; main search still shows
  let b=make([T('m',1,'shipment-tracking@amazon.com','Shipped 4 items: Automotive')],[T('a',1,'x@y.example','Order paid')],{m:'x\nArriving Thursday\nOrder #\n111-1111111-1111111'},()=>'sorry');
  for(let i=0;i<6;i++)await b.g.widget.load(b.ctx);ok('2 tries at most',b.g.asks.length===2,b.g.asks.length);ok('amazon stays',b.ctx.state.packs.length===1);ok('amazon day',b.g.api.dateOf(b.ctx,b.ctx.state.packs[0])==='Arrives Thu, Jan 7',b.g.api.dateOf(b.ctx,b.ctx.state.packs[0]));ok('amazon text',b.g.api.contents(b.ctx.state.packs[0],27)==='4 items: Automotive');
- ok('amazon link',b.g.api.open(b.ctx.state.packs[0])==='https://www.amazon.com/your-orders/order-details?orderID=111-1111111-1111111');ok('unknown shop has no link',g.api.open(nb)==='');
+ ok('amazon link',b.g.api.open(b.ctx.state.packs[0])==='https://www.amazon.com/your-orders/order-details?orderID=111-1111111-1111111');ok('unknown shop: a search for it, never the artifact',g.api.open(nb)==='https://www.google.com/search?q=NutsBolts');
+ {const o=x=>g.api.open({shop:'X',order:'',...x});ok('shop site by sender',o({shop:'אילסר',order:'5300',site:g.api.siteOf('orders@ilsar.com')})==='https://ilsar.com/');ok('no look-alike sender',g.api.siteOf('a@ilsar.com.evil.example')===''&&g.api.siteOf('a@notilsar.com')==='');
+ ok('lists of orders',o({shop:'Amazon'}).endsWith('/order-history')&&o({shop:'AliExpress'}).endsWith('/order/index.html'));
+ const hosts=JSON.parse(require('fs').readFileSync(require('path').join(require('path').dirname(process.argv[2]),'widget.json'),'utf8')).hosts;const U=[...Object.values(g.api.SITES),o({}),o({shop:'Amazon'}),o({shop:'AliExpress'}),o({shop:'YoshiParts',order:'Y1'})];ok('each host is allowed',U.every(u=>hosts.includes(new URL(u).host)),U);}
  let l=make([T('1',3,'transaction@notice.aliexpress.com','Package AB001234567 is out for delivery')],[],{'1':'[x](https://www.aliexpress.com/a?b=1&o_ids=1111111111111111&c=2)\n| | Desk Lamp x1 | | . |'},()=>'[]');await l.g.widget.load(l.ctx);ok('ali link',l.g.api.open(l.ctx.state.packs[0]).endsWith('orderId=1111111111111111'));
  let f=make([T('m',1,'shipment-tracking@amazon.com','Shipped 1 item: Books')],[T('a',1,'x@y.example','Order paid')],{},()=>{throw new Error('busy')});await f.g.widget.load(f.ctx);ok('ask down',f.ctx.state.packs.length===1);
  // many mails fill up over loads
@@ -68,4 +71,13 @@ const J=o=>JSON.stringify(o);
  a=await go(O+'%2C'+O2,[[O,12],[O2,11]]);ok('2 orders, both completed: gone',a.p.length===0,a.p);
  const old=make([T('1',30,A,'Package AP00000000000001 has an update'),T('d',12,A,'Order '+O+': how did it go?')],[],{},()=>'[]');old.ctx.state={packs:[{key:'AP00000000000001',shop:'AliExpress',done:false,stage:1,at:old.ctx.now-30*864e5,since:old.ctx.now-30*864e5,items:['Lamp'],order:O,mail:'1'}],at:1,focus:null,focusAt:0};await old.g.widget.load(old.ctx);ok('a list saved by the last version: gone at the first load',old.ctx.state.packs.length===0,old.ctx.state.packs);
  const live=old.g.api.isLive,P=(shop,d)=>live({shop,stage:1,done:false,at:old.ctx.now-d*864e5},old.ctx.now);ok('small shop 3 weeks',P('Nuts',20)&&!P('Nuts',22)&&P('AliExpress',40));ok('AMZON courier',old.g.api.checked({n:1,order:true,shop:'AMZON',courier:true,number:'1'},{th:'x'})===null);}
+ // the day is over and no mail says that it came: the person ticks it off
+ {const S='shipment-tracking@amazon.com',ord='111-2222222-3333333',B='Arriving tomorrow\nOrder # '+ord;let w=make([T('1',3,S,'Shipped 4 items: Automotive')],[],{'1':B},()=>'[]');const C=w.ctx,L=()=>w.g.widget.load(C);await L();let p=C.state.packs[0];
+ ok('late',p&&w.g.api.late(p,C.now),p);const key=p.key;const A=w.g.widget.actions;A.arrived(C,{key,value:true});ok('ticked',C.state.packs[0].done&&C.state.packs[0].hand);C.now+=18e5;await L();ok('tick holds after a load',C.state.packs[0].done);
+ A.arrived(C,{key,value:false});ok('undone',!C.state.packs[0].done);await L();ok('undo holds',!C.state.packs[0].done);A.arrived(C,{key,value:true});
+ C.now+=864e5+6e4;await L();ok('gone a day later',C.state.packs.length===0,C.state.packs);await L();ok('stays gone',C.state.packs.length===0);
+ const n=C.now,g=w.g.api.grouped,ev=(at,done)=>({key:'amazon 4 items: automotive',shop:'Amazon',opens:!done,done,stage:1,at,since:at,mail:'m'+at,left:4,count:'4 items',items:['Automotive']}),k0='amazon 4 items: automotive #'+(n-9*864e5);
+ const all=Object.values(g([ev(n-9*864e5),ev(n-2*864e5),ev(n,true)],{[k0]:n-5*864e5}));ok('a new delivery goes to the new package',all.length===2&&all.find(x=>x.key!==k0).done&&!all.find(x=>x.key===k0).done,all);
+ const P=(d,o={})=>w.g.api.late({shop:'Amazon',stage:1,by:n-d*864e5,at:n,...o},n);ok('not late before its day',!P(-1)&&P(0.1)&&!P(1,{stage:7})&&!P(1,{done:true}));
+ const q=d=>w.g.api.isLive({shop:'Amazon',stage:1,by:n-d*864e5,at:n-9*864e5},n);ok('3 days to answer',q(2.9)&&!q(3.1));}
  console.log(pass+' passed, '+fail+' failed')})().catch(e=>{console.log(e);process.exit(1)});

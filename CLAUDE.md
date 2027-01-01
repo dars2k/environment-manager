@@ -116,6 +116,9 @@ make db-shell
 - `frontend/src/store/` - Redux store and slices
 - `frontend/src/types/` - TypeScript types
 
+### Package Widget
+- `package-widget/` - iPhone widget that tracks packages. Before a change or a QA review read `package-widget/REQUIREMENTS.md` and check every line of it
+
 ### Configuration
 - `docker-compose.yml` - Main Docker configuration
 - `Makefile` - Development commands

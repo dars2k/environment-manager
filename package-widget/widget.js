@@ -49,12 +49,12 @@ const eventOf = (m, thread) => { const from = str(m.sender), subject = str(m.sub
   return null; };
 // The stage of a clearly newer mail holds, also a step back. Mails of the same hour come in any order: there the nearer stage holds.
 const stageAfter = (old, e) => { const clear = e.stage > 1 && !e.vague; return clear && e.at - (old.stageAt || old.at) > 3600000 ? { stage: e.stage, stageAt: e.at } : { stage: Math.max(old.stage, e.stage), stageAt: clear ? Math.max(e.at, old.stageAt || 0) : old.stageAt || old.at }; };
-const merged = (old, e) => { const top = e.at >= old.at ? e : old; return { ...old, ...top, ...stageAfter(old, e), key: old.key, issue: e.vague ? old.issue : top.issue, done: old.done || e.done, since: Math.min(old.since, e.since), doneAt: old.doneAt || (e.done ? e.at : 0), mails: [...new Set([e.mail, ...(old.mails || [old.mail])])].slice(0, 4), items: (top.items?.length ? top.items : null) || old.items || e.items, icons: top.icons?.length ? top.icons : old.icons, order: top.order || old.order || "", by: top.by || old.by || 0, time: top.by ? top.time : old.time }; };
+const merged = (old, e) => { const top = e.at >= old.at ? e : old; return { ...old, ...top, ...stageAfter(old, e), key: old.key, issue: e.vague ? old.issue : top.issue, done: old.done || e.done, since: Math.min(old.since, e.since), doneAt: old.doneAt || (e.done ? e.at : 0), mails: [...new Set([e.mail, ...(old.mails || [old.mail])])].slice(0, 4), items: (top.items?.length ? top.items : null) || old.items || e.items, icons: top.icons?.length ? top.icons : old.icons, order: top.order || old.order || "", site: top.site || old.site || "", by: top.by || old.by || 0, time: top.by ? top.time : old.time }; };
 // Amazon gives no number: each "Shipped" opens a package. A later mail goes to the oldest open one with the same count and names, else to one that holds its names.
-const amazonOf = (all, e) => { const names = x => x.items.map(n => n.toLowerCase()), open = Object.values(all).filter(x => x.shop === "Amazon" && !x.done), mine = names(e).join();
+const amazonOf = (all, e, hand) => { const names = x => x.items.map(n => n.toLowerCase()), open = Object.values(all).filter(x => x.shop === "Amazon" && !x.done && !(hand[x.key] < e.at)), mine = names(e).join();
   return open.find(x => names(x).join() === mine && x.left === e.left) || open.find(x => x.left >= e.left && names(e).every(n => names(x).includes(n))); };
-const grouped = events => { const all = {}; for (const e of events.sort((a, b) => a.at - b.at)) { if (e.shop !== "Amazon") { all[e.key] = all[e.key] ? merged(all[e.key], e) : { ...e, doneAt: e.done ? e.at : 0 }; continue; }
-    const old = e.opens ? null : amazonOf(all, e); if (!old) { const k = e.key + " #" + e.at; all[k] = { ...e, key: k, doneAt: e.done ? e.at : 0 }; continue; }
+const grouped = (events, hand = {}) => { const all = {}; for (const e of events.sort((a, b) => a.at - b.at)) { if (e.shop !== "Amazon") { all[e.key] = all[e.key] ? merged(all[e.key], e) : { ...e, doneAt: e.done ? e.at : 0 }; continue; }
+    const old = e.opens ? null : amazonOf(all, e, hand); if (!old) { const k = e.key + " #" + e.at; all[k] = { ...e, key: k, doneAt: e.done ? e.at : 0 }; continue; }
     // A part of the package came: the rest is still on its way.
     const left = e.done ? old.left - e.left : old.left, part = e.done && left > 0;
     all[old.key] = { ...merged(old, part ? { ...e, done: false, vague: true } : e), items: old.items, left, count: part ? left + (left === 1 ? " item" : " items") : old.count }; }
@@ -75,7 +75,8 @@ const askOf = async mails => { const text = "What does each of these mails say a
   const list = answers(await claude.ask(text, { system: RULES, maxTokens: 1500 })); return mails.map((m, i) => { const x = list.find(a => a && a.n === i + 1); if (!x) throw new Error("unusable answer"); return checked(x, m); }); };
 
 // Delivered packages go a day after delivery. An order with no news goes some days after its day, or after its time. Most small shops never write that it came: 3 weeks.
-const isLive = (p, now) => (p.done ? now - (p.doneAt || p.at) < KEEP : p.by ? now < p.by + (p.time ? 1 : p.stage === 7 ? 4 : 10) * DAY || now - p.at < 2 * DAY : now - p.at < (p.stage > 3 || !/^(AliExpress|Amazon)$/.test(p.shop) ? 21 : 45) * DAY);
+const late = (p, now) => !p.done && p.stage !== 7 && !p.issue && (p.by ? now > p.by : now - p.at > 14 * DAY);
+const isLive = (p, now) => (p.done ? now - (p.doneAt || p.at) < KEEP : p.by ? now < p.by + (p.time ? 1 : p.stage === 7 ? 4 : p.shop === "Amazon" ? 3 : 10) * DAY || now - p.at < 2 * DAY : now - p.at < (p.stage > 3 || !/^(AliExpress|Amazon)$/.test(p.shop) ? 21 : 45) * DAY);
 const shown = ctx => ctx.state.packs.filter(p => isLive(p, ctx.now) && (!p.done || settingsOf(ctx).showCompleted));
 // An arrow turns to another package for 10 minutes. Then the one that arrives first is back.
 const focusOf = (ctx, list) => (ctx.now - ctx.state.focusAt < LOOK ? Math.max(0, list.findIndex(p => p.key === ctx.state.focus)) : 0);
@@ -105,14 +106,21 @@ const arriving = (body, at, zone) => { const m = body.match(/^\s*(?:now )?arrivi
   if (date) { const y = new Date(start).getUTCFullYear(), on = Date.parse(`${month} ${date}, ${y} 20:00 UTC`); return on ? (on < start - 30 * DAY ? Date.parse(`${month} ${date}, ${y + 1} 20:00 UTC`) : on) : 0; }
   return week < 0 ? 0 : start + ((week - new Date(start).getUTCDay() + 7) % 7 || 7) * DAY; };
 // A package opens its own order page at the shop. The Gmail app drops links to one mail, so with no order page there is no link.
-const open = p => (!p.order ? "" : p.shop === "AliExpress" ? "https://www.aliexpress.com/p/order/detail.html?orderId=" + p.order : p.shop === "Amazon" ? "https://www.amazon.com/your-orders/order-details?orderID=" + p.order : /^yoshiparts/i.test(p.shop) ? "https://yoshiparts.com/order/" + p.order : "");
-const linked = (p, label) => (open(p) ? Link(open(p), label) : label);
+const SITES = { "ilsar.com": "https://ilsar.com/", "netoneto.co.il": "https://www.netoneto.co.il/", "tivtaam.co.il": "https://www.tivtaam.co.il/", "alehonline.co.il": "https://www.alehonline.co.il/", "yoshiparts.com": "https://yoshiparts.com/" };
+const siteOf = from => { const host = (from.toLowerCase().match(/@([a-z0-9.-]+)/) || [])[1] || ""; return Object.keys(SITES).find(d => host === d || host.endsWith("." + d)) || ""; };
+// A tap with no link opens this artifact in Claude. So each package has one: its order, else the shop's own list of orders or site, else a search for the shop.
+const open = p => p.shop === "AliExpress" ? (p.order ? "https://www.aliexpress.com/p/order/detail.html?orderId=" + p.order : "https://www.aliexpress.com/p/order/index.html")
+  : p.shop === "Amazon" ? (p.order ? "https://www.amazon.com/your-orders/order-details?orderID=" + p.order : "https://www.amazon.com/gp/css/order-history")
+  : p.order && (p.site === "yoshiparts.com" || /^yoshiparts/i.test(p.shop)) ? "https://yoshiparts.com/order/" + p.order : SITES[p.site] || "https://www.google.com/search?q=" + encodeURIComponent(p.shop);
+const linked = (p, label) => Link(open(p), label);
 const orderIn = (p, body) => (body.match(p.shop === "Amazon" ? /\b(\d{3}-\d{7}-\d{7})\b/ : /[?&]o_ids=(\d{10,20})/) || [])[1] || "";
 const t = (s, font, weight, o = {}) => Text(s, { font, weight, color: INK, lineLimit: 1, ...o });
 const dim = p => (p.done ? 0.62 : 1);
 const counted = n => n + (n === 1 ? " package" : " packages");
 
 const arrow = (way, by, d = 36) => Button({ action: "turn", args: { by } }, Icon(way, { label: by > 0 ? "Next package" : "Previous package", font: 17, weight: "semibold", color: INK, width: d, height: d, background: KEY, clip: "circle" }));
+const tick = (ctx, p) => (late(p, ctx.now) ? Button({ action: "arrived", args: { key: p.key, value: true } }, Icon("check", { label: "Mark as delivered", font: 17, weight: "semibold", color: GROUND, width: 36, height: 36, background: INK, clip: "circle" }))
+  : p.done && p.hand ? Button({ action: "arrived", args: { key: p.key, value: false } }, Icon("arrow-counter-clockwise", { label: "Undo delivered", font: 17, color: INK, width: 36, height: 36, background: KEY, clip: "circle" })) : null);
 const reload = (o = {}) => Button({ action: "refresh" }, Icon("arrow-clockwise", { label: "Refresh", font: 17, color: GRAY, width: 36, height: 36, ...o }));
 // A flat tile: the icon in its color on a pale field of it. It stays readable on a tinted Home Screen.
 const tile = ([icon, label, tone], size, font, o = {}) => Icon(icon, { label, font, style: "fill", color: tone, width: size, height: size, background: { color: tone, opacity: 0.2 }, cornerRadius: Math.round(size * 0.28), privacy: true, ...o });
@@ -124,8 +132,8 @@ const foot = (ctx, p, list, at, small) => { const old = ctx.now - ctx.state.at >
   // Small has room for 1 line: what needs the person, else the day.
   if (small && old) return HStack({ height: 20, spacing: 4, ...LEFT }, Icon("clock-counter-clockwise", { font: 13, color: MUTED, label: "Last updated" }), Text({ date: ctx.state.at, style: "relative" }, { font: 13, color: MUTED, lineLimit: 1, fixedSize: true }));
   if (small) return HStack({ height: 20, ...LEFT }, line(!p.done && (p.issue || p.stage > 5) ? stageWord(p) : dateOf(ctx, p, true)));
-  return HStack({ spacing: 10, height: 40, ...LEFT }, list.length > 1 ? dots(list, at) : null, old ? HStack({ spacing: 4 }, t("Updated", 13, "regular", { color: MUTED }), Text({ date: ctx.state.at, style: "relative" }, { font: 13, color: MUTED, lineLimit: 1, fixedSize: true }))
-    : VStack({ align: "leading", spacing: 6, ...LEFT }, t(p.done ? dateOf(ctx, p) : stageWord(p), 13, "semibold", { privacy: true }), p.done ? null : line(dateOf(ctx, p, list.length > 4 || p.time)))); };
+  return HStack({ spacing: 10, height: 40, ...LEFT }, list.length > 1 && !tick(ctx, p) ? dots(list, at) : null, old ? HStack({ spacing: 4 }, tick(ctx, p) ? Icon("clock-counter-clockwise", { font: 13, color: MUTED, label: "Last updated" }) : t("Updated", 13, "regular", { color: MUTED }), Text({ date: ctx.state.at, style: "relative" }, { font: 13, color: MUTED, lineLimit: 1, fixedSize: true }))
+    : VStack({ align: "leading", spacing: 6, ...LEFT }, t(p.done ? dateOf(ctx, p) : late(p, ctx.now) ? "Did it arrive?" : stageWord(p), 13, "semibold", { privacy: true }), p.done ? null : line(dateOf(ctx, p, list.length > 4 || p.time || late(p, ctx.now))))); };
 
 // The way of a package, 8 steps: in the tall sizes only.
 const track = p => HStack({ spacing: 4, label: "Progress", ...LEFT }, STAGES.map((_, i) => Capsule({ fill: p.done || i <= p.stage ? INK : OFF, height: 8, maxWidth: "infinity" })));
@@ -139,11 +147,11 @@ const hero = (ctx, list, height, small, wide, corner = true) => { const at = foc
   const inside = t(contents(p, small ? 27 : big ? (height < 210 ? 36 : 72) : marks.length > 1 ? (wide ? 28 : 40) : wide ? 42 : 54), small ? 13 : 15, "regular", { color: GRAY, lineLimit: big ? (height < 210 ? 1 : 3) : 2, textAlign: "leading", privacy: true, ...LEFT });
   const many = marks.length > 1, [size, font] = small ? (marks.length > 2 ? [24, 17] : [32, 17]) : big ? [56, 34] : many ? [44, 28] : [56, 34];
   const art = HStack({ spacing: small ? 4 : 6, opacity: dim(p) }, marks.map(m => tile(m, size, font)));
-  if (small) return VStack({ align: "leading", spacing: 4, height, ...LEFT }, HStack({ height: 32, spacing: 4, ...LEFT }, linked(p, HStack({ height: 32, minWidth: 64, frameAlign: "leading" }, art)), Spacer(), key(list, 32)), name, inside, Spacer({ minLength: 0 }), foot(ctx, p, list, at, true));
-  const controls = list.length > 1 ? HStack({ spacing: 8 }, arrow("caret-left", -1), arrow("caret-right", 1)) : wide ? null : key(list);
+  if (small) return VStack({ align: "leading", spacing: 4, height, ...LEFT }, HStack({ height: 32, spacing: 0, ...LEFT }, HStack({ height: 32, width: 86, frameAlign: "leading" }, art), Spacer({ minLength: 0 }), key(list, 32)), linked(p, VStack({ align: "leading", spacing: 4, height: height - 36, ...LEFT }, name, inside, Spacer({ minLength: 0 }), foot(ctx, p, list, at, true))));
+  const controls = list.length > 1 ? HStack({ spacing: 8 }, tick(ctx, p), arrow("caret-left", -1), arrow("caret-right", 1)) : HStack({ spacing: 8 }, tick(ctx, p), wide ? null : key(list));
   const plate = HStack({ spacing: 8, opacity: dim(p) }, marks.map(m => (many ? tile(m, 72, 40, { cornerRadius: "concentric" }) : tile(m, 96, 56, { cornerRadius: "concentric" }))));
-  if (big) return VStack({ align: "leading", spacing: 12, height, ...LEFT }, HStack({ align: "top", ...LEFT }, height > 250 && list.length > 1 ? plate : art, Spacer(), corner ? reload({ frameAlign: "topTrailing" }) : null), linked(p, VStack({ align: "leading", spacing: 6, ...LEFT }, name, inside)), Spacer({ minLength: 0 }), height > 250 ? (list.length > 1 ? track(p) : steps(p, height > 400 ? 8 : 3)) : null, HStack(LEFT, foot(ctx, p, list, at), controls));
-  return VStack({ align: "leading", spacing: 0, height, ...LEFT }, HStack({ align: "top", spacing: 8, ...LEFT }, linked(p, HStack({ align: "top", spacing: 12, ...LEFT }, VStack({ align: "leading", spacing: 6, ...LEFT }, name, inside), art)), wide ? reload({ frameAlign: "topTrailing" }) : null), Spacer({ minLength: 0 }), HStack(LEFT, foot(ctx, p, list, at), controls)); };
+  if (big) return VStack({ align: "leading", spacing: 12, height, ...LEFT }, HStack({ align: "top", ...LEFT }, height > 250 && list.length > 1 ? plate : art, Spacer(), corner ? reload({ frameAlign: "topTrailing" }) : null), linked(p, VStack({ align: "leading", spacing: 6, ...LEFT }, name, inside)), Spacer({ minLength: 0 }), height > 250 ? (list.length > 1 ? track(p) : steps(p, height > 400 ? 8 : 3)) : null, HStack(LEFT, linked(p, foot(ctx, p, list, at)), controls));
+  return VStack({ align: "leading", spacing: 0, height, ...LEFT }, HStack({ align: "top", spacing: 8, ...LEFT }, linked(p, HStack({ align: "top", spacing: 12, ...LEFT }, VStack({ align: "leading", spacing: 6, ...LEFT }, name, inside), art)), wide ? reload({ frameAlign: "topTrailing" }) : null), Spacer({ minLength: 0 }), HStack(LEFT, linked(p, foot(ctx, p, list, at)), controls)); };
 
 const row = (ctx, p, height, size, lines) => linked(p, HStack({ spacing: 12, height, ...LEFT }, tile(kindsOf(p)[0], 36, 20, { opacity: dim(p) }),
   VStack({ align: "leading", spacing: size > 13 ? 6 : 4, ...LEFT }, HStack({ spacing: 8, ...LEFT }, t(p.shop, size, "semibold", { privacy: true, opacity: dim(p), ...LEFT }), t(dateOf(ctx, p, true), size, "regular", { color: GRAY, privacy: true, fixedSize: true })), t(contents(p, lines > 1 ? 46 : size > 13 ? 27 : 30), size, "regular", { color: GRAY, lineLimit: lines, textAlign: "leading", privacy: true, ...LEFT }))));
@@ -157,7 +165,7 @@ widget = {
   settings: { showCompleted: { title: "Show completed", type: "toggle", default: true } },
   initialState: { packs: [], at: 0, focus: null, focusAt: 0 },
   refreshMinutes: EVERY,
-  leftOut: { small: ["refresh"], medium: ["refresh"] },
+  leftOut: { small: ["refresh", "arrived"], medium: ["refresh"] },
   async load(ctx) {
     const find = async (query, pageToken) => { const d = (await connector.call("search_threads", { query, pageSize: 50, view: "THREAD_VIEW_MINIMAL", ...(pageToken ? { pageToken } : {}) })).data, list = JSON.stringify(d) === "{}" ? [] : d && d.threads;
       if (!Array.isArray(list)) throw new Error("search_threads gave another shape"); return { next: str(d.nextPageToken), list: list.filter(Boolean).flatMap(th => (Array.isArray(th.messages) ? th.messages : []).filter(Boolean).map(m => [m, th])) }; };
@@ -166,15 +174,16 @@ widget = {
     const QUERY = queryFor([...new Set(ctx.state.packs.filter(p => p.shop === "AliExpress" && !p.done).flatMap(ordersOf))].slice(0, 30));
     // The packages closed so far are kept, so that their old mails do not bring them back.
     const completed = {}, closed = Object.fromEntries(Object.entries(storage.get("closed1", {})).filter(([, at]) => ctx.now - at < 60 * DAY));
+    const hand = Object.fromEntries(Object.entries(storage.get("hand1", {})).filter(([, at]) => ctx.now - at < 60 * DAY));
     const note = list => { for (const [m] of list) { const o = str(m.sender).includes("aliexpress") && str(m.subject).match(/^Order (\d{10,20}): how did it go/i); if (o) completed[o[1]] = Date.parse(m.date) || ctx.now; } return list; };
     const first = await find(QUERY), main = eventsIn(note(first.list)), ids = new Set(main.map(e => e.id)); let older = first.next ? storage.get("older1", { at: 0, events: [] }) : { at: 0, events: [] }, rest = null;
     if (first.next && !(ctx.now - older.at < 3 * 3600000)) { try { older = { at: ctx.now, events: eventsIn(note((await find(QUERY, first.next)).list)) }; } catch {} } else { try { rest = (await find(OTHERS)).list; } catch {} }
     storage.set("older1", older);
-    const close = p => { const o = ordersOf(p); if (p.shop !== "AliExpress" || p.done) return p;
+    const close = p => { const o = ordersOf(p); p.hand = !p.done && !!hand[p.key]; if (p.hand) { p.done = true; p.issue = false; p.doneAt = hand[p.key]; return p; } if (p.shop !== "AliExpress" || p.done) return p;
       if (!closed[p.key] && o.length && o.every(x => completed[x] >= p.since)) closed[p.key] = Math.max(...o.map(x => completed[x]));
       if (closed[p.key]) { p.done = true; p.issue = false; p.doneAt = closed[p.key]; } return p; };
     const nearest = (a, b) => a.done - b.done || (a.done ? b.at - a.at : daysLeft(a, ctx.now) - daysLeft(b, ctx.now) || b.stage - a.stage || a.since - b.since);
-    const packsOf = mails => { const all = grouped([...main, ...older.events.filter(e => !e.id || !ids.has(e.id)), ...Object.values(mails).filter(m => m.r).map(m => ({ ...m.r, at: m.at, since: m.at, mail: m.th }))]);
+    const packsOf = mails => { const all = grouped([...main, ...older.events.filter(e => !e.id || !ids.has(e.id)), ...Object.values(mails).filter(m => m.r).map(m => ({ ...m.r, at: m.at, since: m.at, mail: m.th, site: siteOf(str(m.from)) }))], hand);
       // A package whose older mails fell off the page keeps its row and its stage.
       for (const p of ctx.state.packs) { const now = all[p.key]; if (now) { if (p.stage > now.stage && !(now.stage > 1 && now.stageAt > p.at)) now.stage = p.stage; if (!now.by) { now.by = p.by; now.time = p.time; } now.items = now.items?.length ? now.items : p.items; now.order = now.order || p.order; now.orders = p.orders; now.tries = p.tries; } else if (p.shop === "AliExpress" && !p.done) all[p.key] = p; }
       return Object.values(all).map(close).filter(p => isLive(p, ctx.now)).sort(nearest).slice(0, MOST); };
@@ -204,12 +213,15 @@ widget = {
     const filled = Object.fromEntries(packs.map(p => [p.key, p])); packs = packsOf(mails);
     for (const p of packs) { const f = filled[p.key]; if (f) { p.items = p.items?.length ? p.items : f.items; p.by = p.by || f.by || 0; p.order = p.order || f.order || ""; p.orders = f.orders; p.tries = f.tries; } if (p.shop === "AliExpress") p.read = !!p.items?.length || p.tries > 4; }
     // The days that were just read count for the order too.
-    ctx.state.packs = packs.map(close).filter(p => isLive(p, ctx.now)).sort(nearest); ctx.state.at = ctx.now; storage.set("closed1", closed);
+    ctx.state.packs = packs.map(close).filter(p => isLive(p, ctx.now)).sort(nearest); ctx.state.at = ctx.now; storage.set("closed1", closed); storage.set("hand1", hand);
   },
   timeline(ctx) { const at = [ctx.state.at ? ctx.state.at + STALE + 1000 : 0, ctx.state.focus ? ctx.state.focusAt + LOOK + 1000 : 0, ...ctx.state.packs.filter(p => p.done).map(p => p.at + KEEP + 1000)];
     return [...new Set(at)].filter(x => x > ctx.now).sort((a, b) => a - b).slice(0, 8).map(x => ({ at: x, state: {} })); },
   actions: {
     async refresh(ctx) { const mails = storage.get("mails1", {}); for (const m of Object.values(mails)) m.n = 0; storage.set("mails1", mails); await widget.load(ctx); },
+    // Not each shop writes that a package came: the person says it, and can take it back for a day.
+    arrived(ctx, { key = "", value = true } = {}) { const p = ctx.state.packs.find(x => x.key === key); if (!p) return; const hand = storage.get("hand1", {});
+      if (value) hand[key] = ctx.now; else delete hand[key]; storage.set("hand1", hand); p.done = value; p.hand = value; p.doneAt = value ? ctx.now : 0; ctx.state.focus = key; ctx.state.focusAt = ctx.now; },
     turn(ctx, { by = 1 } = {}) { const list = shown(ctx); if (!list.length) return; ctx.state.focus = list[(focusOf(ctx, list) + by + list.length) % list.length].key; ctx.state.focusAt = ctx.now; },
   },
   render(ctx) {
