@@ -46,4 +46,15 @@ const J=o=>JSON.stringify(o);
  // focus comes back
  let q=make([T('1',3,'transaction@notice.aliexpress.com','Package AB001234567 is out for delivery'),T('2',3,'transaction@notice.aliexpress.com','Package AB001234568: in your country/region')],[],{},()=>'[]');await q.g.widget.load(q.ctx);q.g.widget.actions.turn(q.ctx,{by:1});ok('turned',q.g.api.focusOf(q.ctx,q.g.api.shown(q.ctx))===1);q.ctx.now+=11*6e4;ok('back to first',q.g.api.focusOf(q.ctx,q.g.api.shown(q.ctx))===0);
  let o=make([T('m',3,'shipment-tracking@amazon.com','Shipped 1 item: Books')],[T('b',1,'x@nuts.example','Order X1 shipped')],{m:'Arriving Wednesday\nOrder #\n111-1111111-1111111'},p=>J([{n:1,order:true,shop:'NutsBolts',number:'X1',stage:1,by:'2027-01-12',items:['Bolt'],icons:[]}]));await o.g.widget.load(o.ctx);ok('day read in this load sorts',o.ctx.state.packs[0].shop==='Amazon',o.ctx.state.packs.map(p=>p.shop));
+ // part deliveries
+ const A=(l)=>make(l.map(([d,s],i)=>T('p'+i,d,'shipment-tracking@amazon.com',s)),[],{},()=>'[]');
+ let p1=A([[3,'Shipped 4 items: Automotive'],[1.5,'Delivered 3 items: Automotive']]);await p1.g.widget.load(p1.ctx);ok('rest still coming',p1.ctx.state.packs.length===1&&!p1.ctx.state.packs[0].done&&p1.g.api.contents(p1.ctx.state.packs[0],40)==='1 item: Automotive',p1.ctx.state.packs);
+ let p2=A([[3,'Shipped 2 items: Books, Toys'],[0.5,'Delivered 1 item: Toys']]);await p2.g.widget.load(p2.ctx);ok('part by name',p2.ctx.state.packs.length===1&&!p2.ctx.state.packs[0].done);
+ let p3=A([[3,'Shipped 1 item: Books'],[2,'Shipped 4 items: Automotive'],[0.5,'Delivered 4 items: Automotive']]);await p3.g.widget.load(p3.ctx);ok('other one untouched',p3.ctx.state.packs.map(x=>x.done).join()==='false,true',p3.ctx.state.packs.map(x=>[x.key,x.done]));
+ // mails of the same second: the nearer stage holds, in any order
+ for(const rev of[0,1]){const l=[T('1',3,'transaction@notice.aliexpress.com','Package AB001234567 is ready for pickup'),T('2',3,'transaction@notice.aliexpress.com','Package AB001234567: with local carrier')];let w=make(rev?l.reverse():l,[],{},()=>'[]');await w.g.widget.load(w.ctx);await w.g.widget.load(w.ctx);ok('pickup holds',w.ctx.state.packs[0].stage===7)}
+ // 2 pages and other shops: 2 searches at most, both are read, the older page is kept
+ {const big=Array.from({length:70},(_,i)=>T('z'+i,i/4,'transaction@notice.aliexpress.com','Package AB00'+String(1000000+(i<60?i%6:i))+(': in your country/region')));let w=make([],[T('a',1,'x@nuts.example','Order X1 shipped')],{},brain);let n=0;
+ w.g.connector.call=async(t,i)=>{if(t==='search_threads'){n++;if(i.query.includes('-from:amazon'))return{data:{threads:w.g.rest}};const f=+(i.pageToken||0);return{data:{threads:big.slice(f,f+50),...(f+50<big.length?{nextPageToken:String(f+50)}:{})}}}return{data:{messages:w.g.rest[0].messages.map(m=>({...m,plaintextBody:'x'}))}}};
+ for(let k=0;k<4;k++){n=0;await w.g.widget.load(w.ctx);ok('2 searches',n<=2,n);w.ctx.now+=30*6e4}ok('16 + the other shop',w.ctx.state.packs.length===17,w.ctx.state.packs.length);}
  console.log(pass+' passed, '+fail+' failed')})().catch(e=>{console.log(e);process.exit(1)});

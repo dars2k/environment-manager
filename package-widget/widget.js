@@ -9,17 +9,17 @@ const WORDS = ["order", "ordered", "shipped", "shipping", "shipment", "package",
 const OTHERS = "newer_than:45d -in:sent -category:promotions -category:social -from:mailer-daemon -from:aliexpress.com -from:amazon.com {" + WORDS.map(w => "subject:" + w).join(" ") + "}";
 // The first rule that fits an item gives its icon, name and color.
 const KINDS = [
-  ["balloon", "Party", "#FF8FB1", /balloon|ribbon(?! cable)|\bparty(?! dress)|birthday|confetti|garland/], ["device-mobile", "Phone", "#6FB7FF", /\b(i?phone|smartphone)\b|screen protector|\btablet\b|\bipad/],
-  ["sparkle", "Beauty", "#FF9BD2", /beauty|makeup|\bskin\b|skincare|\bhair|cosmetic|perfume|toothbrush/], ["coffee", "Coffee", "#E8B17A", /coffee|espresso|tamper|barista|\btea\b|\bmugs?\b/],
-  ["car", "Car", "#FF7A6B", /automotive|\bcars?\b|vehicle|bumper|fender|wiper|honda|toyota|motor oil|pressure washer/], ["wrench", "Tools", "#A9BBD0", /\btools?\b|screw|drill|wrench|hardware|industrial|plier/],
-  ["broom", "Cleaning", "#5CD6C0", /vacuum|cleaning|cleaner|\bmops?\b|broom|\bbrush(es)?\b/], ["cooking-pot", "Kitchen", "#FFB454", /kitchen|icing|spatula|scraper|\bpans?\b|knife|pizza|baking|\bcook|cutlery|spoon/],
-  ["headphones", "Audio", "#B79CFF", /headphone|earbud|earphone|speaker|\baudio/], ["laptop", "Computer", "#7FA8FF", /computer|laptop|macbook|keyboard|\bmouse\b|\bssd\b|\busb hub|\bmonitor/],
-  ["sneaker", "Shoes", "#7BE08E", /\bshoes?\b|sneaker|\bboots?\b|sandal/], ["t-shirt", "Clothes", "#6FD3F5", /shirt|cloth|apparel|jacket|\bdress|\bpants|\bsocks?\b|hoodie|fashion/],
-  ["plug", "Electronics", "#FFD35C", /electronic|charger|\bcables?\b|adapter|batter(y|ies)|sensor|arduino|socket|\bled\b|\blamp|\blights?\b/], ["pill", "Health", "#FF8C8C", /health|vitamin|supplement|medical/],
-  ["puzzle-piece", "Toys", "#FFC16B", /\btoys?\b|\bbaby|\blego|puzzle|\bkids|plush/], ["game-controller", "Games", "#A48BFF", /\bgames?\b|gaming|console|controller/],
-  ["pencil-simple", "Office", "#F5D76E", /\boffice|stationery|\bpens?\b|notebook|\bpaper|sticker/], ["book-open", "Books", "#F2A97E", /\bbooks?\b|novel/],
-  ["paw-print", "Pets", "#E0B48A", /\bpets?\b|\bdogs?\b|\bcats?\b/], ["plant", "Garden", "#86D96B", /garden|\bplants?\b|\bseeds?\b|\blawn/], ["soccer-ball", "Sport", "#C6E265", /\bsports?\b|fitness|outdoor|camping|bicycle|\bbike|\bgym/],
-  ["watch", "Accessories", "#D5C3FF", /\bwatch|jewelry|necklace|\brings?\b/], ["house", "Home", "#8FC7B5", /\bhome\b|furniture|\bchair|cushion|decor|storage|bedding|curtain/], ["basket", "Food", "#A5DB7A", /grocer|\bfood|snack|truffle|supermarket/]];
+  ["balloon", "Party", "#FF8FB1", /balloon|ribbon(?! cable)|\bparty(?! dress)|birthday|confetti|garland|בלונ|יום הולדת/], ["device-mobile", "Phone", "#6FB7FF", /\b(i?phone|smartphone)\b|screen protector|\btablet\b|\bipad|טלפון|סלולר/],
+  ["sparkle", "Beauty", "#FF9BD2", /beauty|makeup|\bskin\b|skincare|\bhair|cosmetic|perfume|toothbrush|יופי|איפור|קוסמטיקה/], ["coffee", "Coffee", "#E8B17A", /coffee|espresso|tamper|barista|\btea\b|\bmugs?\b|קפה/],
+  ["car", "Car", "#FF7A6B", /automotive|\bcars?\b|vehicle|bumper|fender|wiper|honda|toyota|motor oil|pressure washer|רכב/], ["wrench", "Tools", "#A9BBD0", /\btools?\b|screw|drill|wrench|hardware|industrial|plier|כלי עבודה|מברג|מקדח/],
+  ["broom", "Cleaning", "#5CD6C0", /vacuum|cleaning|cleaner|\bmops?\b|broom|\bbrush(es)?\b|ניקוי|ניקיון|שואב/], ["cooking-pot", "Kitchen", "#FFB454", /kitchen|icing|spatula|scraper|\bpans?\b|knife|pizza|baking|\bcook|cutlery|spoon|מטבח|סכין|מחבת/],
+  ["headphones", "Audio", "#B79CFF", /headphone|earbud|earphone|speaker|\baudio|אוזניות|רמקול/], ["laptop", "Computer", "#7FA8FF", /computer|laptop|macbook|keyboard|\bmouse\b|\bssd\b|\busb hub|\bmonitor|מחשב|מקלדת/],
+  ["sneaker", "Shoes", "#7BE08E", /\bshoes?\b|sneaker|\bboots?\b|sandal|נעל/], ["t-shirt", "Clothes", "#6FD3F5", /shirt|cloth|apparel|jacket|\bdress|\bpants|\bsocks?\b|hoodie|fashion|ביגוד|בגד|חולצ|מכנס|שמלה/],
+  ["plug", "Electronics", "#FFD35C", /electronic|charger|\bcables?\b|adapter|batter(y|ies)|sensor|arduino|socket|\bled\b|\blamp|\blights?\b|חשמל|אלקטרוניקה|מטען|כבל|סולל/], ["pill", "Health", "#FF8C8C", /health|vitamin|supplement|medical|בריאות|ויטמין/],
+  ["puzzle-piece", "Toys", "#FFC16B", /\btoys?\b|\bbaby|\blego|puzzle|\bkids|plush|צעצוע|תינוק/], ["game-controller", "Games", "#A48BFF", /\bgames?\b|gaming|console|controller|משחק/],
+  ["pencil-simple", "Office", "#F5D76E", /\boffice|stationery|\bpens?\b|notebook|\bpaper|sticker|משרד|מחברת/], ["book-open", "Books", "#F2A97E", /\bbooks?\b|novel|ספרים/],
+  ["paw-print", "Pets", "#E0B48A", /\bpets?\b|\bdogs?\b|\bcats?\b|חיות מחמד|כלבים|חתול/], ["plant", "Garden", "#86D96B", /garden|\bplants?\b|\bseeds?\b|\blawn|גינה|גינון|צמח|עציץ/], ["soccer-ball", "Sport", "#C6E265", /\bsports?\b|fitness|outdoor|camping|bicycle|\bbike|\bgym|ספורט|כושר|מחנאות/],
+  ["watch", "Accessories", "#D5C3FF", /\bwatch|jewelry|necklace|\brings?\b|שעון|תכשיט/], ["house", "Home", "#8FC7B5", /\bhome\b|furniture|\bchair|cushion|decor|storage|bedding|curtain|לבית|ריהוט|רהיט|מנורה|וילון/], ["basket", "Food", "#A5DB7A", /grocer|\bfood|snack|truffle|supermarket|מזון|מכולת|כמהין|חטיפ/]];
 const BOX = ["package", "Package", "#D9A066"];
 // Claude names the category of other shops' items. Else the words of the items say it.
 const kindsOf = p => { const found = (p.icons || []).map(n => KINDS.find(k => k[1] === n)).filter(Boolean); if (!found.length) for (const x of p.items || []) { const kind = KINDS.find(k => k[3].test(x.toLowerCase())); if (kind && !found.includes(kind)) found.push(kind); }
@@ -39,16 +39,22 @@ const tidy = raw => { const cut = raw.indexOf("..."); if (cut < 0) return raw.tr
   return whole.trim().replace(/[\s,]+(for|with|of|and|in|to)$/i, "").replace(/[\s,]+$/, "") || head.trim(); };
 const itemsIn = body => [...body.matchAll(/^\|\s*\|\s*([^|\n]+?) x(\d+) \|/gm)].map(m => (+m[2] > 1 ? m[2] + "× " : "") + tidy(m[1]));
 
-const eventOf = (m, thread) => { const from = str(m.sender), subject = str(m.subject), at = Date.parse(m.date) || 0, mail = str(thread.id);
-  if (from.includes("aliexpress")) { const code = (subject.match(/\bpackage ([A-Z0-9]*\d[A-Z0-9]{6,})/i) || [])[1]; return code ? { key: code, shop: "AliExpress", done: /been delivered|: delivered/i.test(subject), issue: /issue/i.test(subject), vague: /has an update/i.test(subject), stage: stageOf(subject), at, since: at, mail, items: null } : null; }
-  if (from.includes("amazon")) { const p = subject.match(/^(shipped|out for delivery|arriving[^:\d]*|delivered)[:\s]+(.+)$/i); if (!p) return null; const [, count, names] = p[2].trim().match(/^(\d+ items?):\s*(.+)$/i) || [0, "", p[2].trim()];
-    return { key: "amazon " + p[2].trim().toLowerCase(), shop: "Amazon", done: /^delivered/i.test(p[1]), opens: /^shipped/i.test(p[1]), issue: false, stage: stageOf(subject), at, since: at, mail, count, items: names.split(/,\s*/) }; }
+const eventOf = (m, thread) => { const from = str(m.sender), subject = str(m.subject), at = Date.parse(m.date) || 0, mail = str(thread.id), id = str(m.id);
+  if (from.includes("aliexpress")) { const code = (subject.match(/\bpackage ([A-Z0-9]*\d[A-Z0-9]{6,})/i) || [])[1]; return code ? { key: code, shop: "AliExpress", done: /been delivered|: delivered/i.test(subject), issue: /issue/i.test(subject), vague: /has an update/i.test(subject), stage: stageOf(subject), at, since: at, mail, id, items: null } : null; }
+  if (from.includes("amazon")) { const p = subject.match(/^(shipped|out for delivery|arriving.*?|delivered)[:\s]+(\d+ items?:.+)$/i) || subject.match(/^(shipped|out for delivery|arriving[^:\d]*|delivered)[:\s]+(.+)$/i); if (!p) return null; const [, count, names] = p[2].trim().match(/^(\d+ items?):\s*(.+)$/i) || [0, "", p[2].trim()];
+    return { key: "amazon " + p[2].trim().toLowerCase(), shop: "Amazon", done: /^delivered/i.test(p[1]), opens: /^shipped/i.test(p[1]), issue: false, stage: stageOf(subject), at, since: at, mail, id, count, left: parseInt(count) || 0, items: names.split(/,\s*/) }; }
   return null; };
-const merged = (old, e) => { const top = e.at >= old.at ? e : old; return { ...old, ...top, key: old.key, issue: e.vague ? old.issue : top.issue, done: old.done || e.done, stage: Math.max(old.stage, e.stage), since: Math.min(old.since, e.since), doneAt: old.doneAt || (e.done ? e.at : 0), mails: [...new Set([e.mail, ...(old.mails || [old.mail])])].slice(0, 4), items: (top.items?.length ? top.items : null) || old.items || e.items, icons: top.icons?.length ? top.icons : old.icons, order: top.order || old.order || "", by: top.by || old.by || 0, time: top.by ? top.time : old.time }; };
-// Amazon gives no number: each "Shipped" opens a package, and later mails go to the oldest open one of that name.
-const grouped = events => { const all = {}; for (const e of events.sort((a, b) => a.at - b.at)) { let k = e.key;
-    if (e.shop === "Amazon") { const mine = Object.keys(all).filter(x => x.startsWith(e.key + " #")); k = e.opens ? null : mine.find(x => !all[x].done); k = k || e.key + " #" + e.at; }
-    all[k] = all[k] ? merged(all[k], e) : { ...e, key: k, doneAt: e.done ? e.at : 0 }; }
+// The stage of a clearly newer mail holds, also a step back. Mails of the same hour come in any order: there the nearer stage holds.
+const stageAfter = (old, e) => { const clear = e.stage > 1 && !e.vague; return clear && e.at - (old.stageAt || old.at) > 3600000 ? { stage: e.stage, stageAt: e.at } : { stage: Math.max(old.stage, e.stage), stageAt: clear ? Math.max(e.at, old.stageAt || 0) : old.stageAt || old.at }; };
+const merged = (old, e) => { const top = e.at >= old.at ? e : old; return { ...old, ...top, ...stageAfter(old, e), key: old.key, issue: e.vague ? old.issue : top.issue, done: old.done || e.done, since: Math.min(old.since, e.since), doneAt: old.doneAt || (e.done ? e.at : 0), mails: [...new Set([e.mail, ...(old.mails || [old.mail])])].slice(0, 4), items: (top.items?.length ? top.items : null) || old.items || e.items, icons: top.icons?.length ? top.icons : old.icons, order: top.order || old.order || "", by: top.by || old.by || 0, time: top.by ? top.time : old.time }; };
+// Amazon gives no number: each "Shipped" opens a package. A later mail goes to the oldest open one with the same count and names, else to one that holds its names.
+const amazonOf = (all, e) => { const names = x => x.items.map(n => n.toLowerCase()), open = Object.values(all).filter(x => x.shop === "Amazon" && !x.done), mine = names(e).join();
+  return open.find(x => names(x).join() === mine && x.left === e.left) || open.find(x => x.left >= e.left && names(e).every(n => names(x).includes(n))); };
+const grouped = events => { const all = {}; for (const e of events.sort((a, b) => a.at - b.at)) { if (e.shop !== "Amazon") { all[e.key] = all[e.key] ? merged(all[e.key], e) : { ...e, doneAt: e.done ? e.at : 0 }; continue; }
+    const old = e.opens ? null : amazonOf(all, e); if (!old) { const k = e.key + " #" + e.at; all[k] = { ...e, key: k, doneAt: e.done ? e.at : 0 }; continue; }
+    // A part of the package came: the rest is still on its way.
+    const left = e.done ? old.left - e.left : old.left, part = e.done && left > 0;
+    all[old.key] = { ...merged(old, part ? { ...e, done: false, vague: true } : e), items: old.items, left, count: part ? left + (left === 1 ? " item" : " items") : old.count }; }
   return all; };
 
 // Any other shop: Claude reads each new mail once. The answer is kept by the id of the mail.
@@ -72,7 +78,9 @@ const shown = ctx => ctx.state.packs.filter(p => isLive(p, ctx.now) && (!p.done 
 const focusOf = (ctx, list) => (ctx.now - ctx.state.focusAt < LOOK ? Math.max(0, list.findIndex(p => p.key === ctx.state.focus)) : 0);
 // A shop's long name without sizes, materials and filler: "5mm Steel Desk Lamp" is "Desk Lamp".
 const FILLER = /^(stainless|steel|silicone|plastic|retro|new|hot|sale|original|universal|portable|professional|high|quality|inch|pcs)$/i;
-const brief = name => { const words = name.split(/\s+/), kept = words.filter(w => !/\d/.test(w.replace(/^\d+×$/, "")) && !FILLER.test(w)); return (kept.length > 1 ? kept : words).join(" "); };
+// A number after the name of a model stays: "iPhone 15".
+const MODEL = /^(iphone|ipad|galaxy|pixel|redmi|xiaomi|watch|macbook|series|gen|mark|mk|type|model|playstation|xbox)$/i;
+const brief = name => { const words = name.split(/\s+/), kept = words.filter((w, i) => (i && MODEL.test(words[i - 1]) && /^[a-z]{0,2}\d{1,4}[a-z]{0,2}$/i.test(w)) || (!/\d/.test(w.replace(/^\d+×$/, "")) && !FILLER.test(w))); return (kept.length > 1 ? kept : words).join(" "); };
 const clip = (text, room) => { if (text.length <= room) return text; const words = text.split(" "); while (words.length > 1 && words.join(" ").length > room) words.pop(); return words.join(" ").replace(/[\s,]+$/, ""); };
 // As many names as the room holds, whole words only, then "+2".
 const contents = (p, room) => { const all = p.items || []; if (!all.length) return p.read === false ? "Not read yet" : "Not listed";
@@ -111,6 +119,7 @@ const dots = (list, at) => { const n = Math.min(7, list.length), first = Math.ma
   return HStack({ spacing: 5, label: "Position in the list" }, Array.from({ length: n }, (_, i) => Circle({ fill: first + i === at ? INK : OFF, width: 6, height: 6 }))); };
 const foot = (ctx, p, list, at, small) => { const old = ctx.now - ctx.state.at > STALE, line = (text, o) => t(text, 13, "regular", { color: GRAY, privacy: true, ...o });
   // Small has room for 1 line: what needs the person, else the day.
+  if (small && old) return HStack({ height: 20, spacing: 4, ...LEFT }, Icon("clock-counter-clockwise", { font: 13, color: MUTED, label: "Last updated" }), Text({ date: ctx.state.at, style: "relative" }, { font: 13, color: MUTED, lineLimit: 1, fixedSize: true }));
   if (small) return HStack({ height: 20, ...LEFT }, line(!p.done && (p.issue || p.stage > 5) ? stageWord(p) : dateOf(ctx, p, true)));
   return HStack({ spacing: 10, height: 40, ...LEFT }, list.length > 1 ? dots(list, at) : null, old ? HStack({ spacing: 4 }, t("Updated", 13, "regular", { color: MUTED }), Text({ date: ctx.state.at, style: "relative" }, { font: 13, color: MUTED, lineLimit: 1, fixedSize: true }))
     : VStack({ align: "leading", spacing: 6, ...LEFT }, t(p.done ? dateOf(ctx, p) : stageWord(p), 13, "semibold", { privacy: true }), p.done ? null : line(dateOf(ctx, p, list.length > 4 || p.time)))); };
@@ -122,12 +131,12 @@ const steps = (p, n) => { const now = p.done ? STAGES.length : p.stage, abroad =
   const first = Math.max(0, Math.min(way.findIndex(([, i]) => i >= now) + (p.done ? way.length : 0), way.length - n));
   return VStack({ align: "leading", spacing: 0, ...LEFT }, way.slice(first, first + n).map(([name, at]) => { const past = at < now, here = at === now;
     return HStack({ spacing: 12, height: n > 3 ? 32 : 26, ...LEFT }, Icon(past ? "check" : "circle", { font: 17, style: here ? "fill" : "regular", color: here ? INK : past ? GRAY : MUTED, label: past ? "Past" : here ? "Now" : "To come", width: 20, height: 20, privacy: true }), t(name, n > 3 ? 17 : 15, here ? "semibold" : "regular", { color: here ? INK : past ? GRAY : MUTED, privacy: true })); })); };
-const hero = (ctx, list, height, small, wide, corner = true) => { const at = focusOf(ctx, list), p = list[at], marks = kindsOf(p).slice(0, small || (wide && height < 170) ? 2 : 3), big = height >= 170;
+const hero = (ctx, list, height, small, wide, corner = true) => { const at = focusOf(ctx, list), p = list[at], marks = kindsOf(p).slice(0, wide && height < 170 ? 2 : 3), big = height >= 170;
   const name = t(p.shop, small ? 15 : big ? 34 : 28, "bold", { ...LEFT, accentable: true, opacity: dim(p), privacy: true, minScale: 0.7 });
   const inside = t(contents(p, small ? 27 : big ? (height < 210 ? 36 : 72) : marks.length > 1 ? (wide ? 28 : 40) : wide ? 42 : 54), small ? 13 : 15, "regular", { color: GRAY, lineLimit: big ? (height < 210 ? 1 : 3) : 2, textAlign: "leading", privacy: true, ...LEFT });
-  const many = marks.length > 1, [size, font] = small ? [32, 17] : big ? [56, 34] : many ? [44, 28] : [56, 34];
-  const art = HStack({ spacing: 6, opacity: dim(p) }, marks.map(m => tile(m, size, font)));
-  if (small) return VStack({ align: "leading", spacing: 4, height, ...LEFT }, HStack({ height: 32, ...LEFT }, linked(p, HStack({ height: 32, minWidth: 64, frameAlign: "leading" }, art)), Spacer(), key(list, 32)), name, inside, Spacer({ minLength: 0 }), foot(ctx, p, list, at, true));
+  const many = marks.length > 1, [size, font] = small ? (marks.length > 2 ? [24, 17] : [32, 17]) : big ? [56, 34] : many ? [44, 28] : [56, 34];
+  const art = HStack({ spacing: small ? 4 : 6, opacity: dim(p) }, marks.map(m => tile(m, size, font)));
+  if (small) return VStack({ align: "leading", spacing: 4, height, ...LEFT }, HStack({ height: 32, spacing: 4, ...LEFT }, linked(p, HStack({ height: 32, minWidth: 64, frameAlign: "leading" }, art)), Spacer(), key(list, 32)), name, inside, Spacer({ minLength: 0 }), foot(ctx, p, list, at, true));
   const controls = list.length > 1 ? HStack({ spacing: 8 }, arrow("caret-left", -1), arrow("caret-right", 1)) : wide ? null : key(list);
   const plate = HStack({ spacing: 8, opacity: dim(p) }, marks.map(m => (many ? tile(m, 72, 40, { cornerRadius: "concentric" }) : tile(m, 96, 56, { cornerRadius: "concentric" }))));
   if (big) return VStack({ align: "leading", spacing: 12, height, ...LEFT }, HStack({ align: "top", ...LEFT }, height > 250 && list.length > 1 ? plate : art, Spacer(), corner ? reload({ frameAlign: "topTrailing" }) : null), linked(p, VStack({ align: "leading", spacing: 6, ...LEFT }, name, inside)), Spacer({ minLength: 0 }), height > 250 ? (list.length > 1 ? track(p) : steps(p, height > 400 ? 8 : 3)) : null, HStack(LEFT, foot(ctx, p, list, at), controls));
@@ -147,13 +156,17 @@ widget = {
   refreshMinutes: EVERY,
   leftOut: { small: ["refresh"], medium: ["refresh"] },
   async load(ctx) {
-    const find = async query => { const d = (await connector.call("search_threads", { query, pageSize: 50, view: "THREAD_VIEW_MINIMAL" })).data, list = JSON.stringify(d) === "{}" ? [] : d && d.threads;
-      if (!Array.isArray(list)) throw new Error("search_threads gave another shape"); return list.filter(Boolean).flatMap(th => (Array.isArray(th.messages) ? th.messages : []).filter(Boolean).map(m => [m, th])); };
-    const [main, rest] = await Promise.all([find(QUERY), find(OTHERS).catch(() => null)]);
+    const find = async (query, pageToken) => { const d = (await connector.call("search_threads", { query, pageSize: 50, view: "THREAD_VIEW_MINIMAL", ...(pageToken ? { pageToken } : {}) })).data, list = JSON.stringify(d) === "{}" ? [] : d && d.threads;
+      if (!Array.isArray(list)) throw new Error("search_threads gave another shape"); return { next: str(d.nextPageToken), list: list.filter(Boolean).flatMap(th => (Array.isArray(th.messages) ? th.messages : []).filter(Boolean).map(m => [m, th])) }; };
+    const eventsIn = list => list.map(([m, th]) => eventOf(m, th)).filter(Boolean);
+    // 2 searches in a load at most. With over 50 threads, the second one takes the older page every 3 hours, and that page is kept.
+    const first = await find(QUERY), main = eventsIn(first.list), ids = new Set(main.map(e => e.id)); let older = first.next ? storage.get("older1", { at: 0, events: [] }) : { at: 0, events: [] }, rest = null;
+    if (first.next && !(ctx.now - older.at < 3 * 3600000)) { try { older = { at: ctx.now, events: eventsIn((await find(QUERY, first.next)).list) }; } catch {} } else { try { rest = (await find(OTHERS)).list; } catch {} }
+    storage.set("older1", older);
     const nearest = (a, b) => a.done - b.done || (a.done ? b.at - a.at : daysLeft(a, ctx.now) - daysLeft(b, ctx.now) || b.stage - a.stage || a.since - b.since);
-    const packsOf = mails => { const all = grouped([...main.map(([m, th]) => eventOf(m, th)).filter(Boolean), ...Object.values(mails).filter(m => m.r).map(m => ({ ...m.r, at: m.at, since: m.at, mail: m.th }))]);
+    const packsOf = mails => { const all = grouped([...main, ...older.events.filter(e => !e.id || !ids.has(e.id)), ...Object.values(mails).filter(m => m.r).map(m => ({ ...m.r, at: m.at, since: m.at, mail: m.th }))]);
       // A package whose older mails fell off the page keeps its row and its stage.
-      for (const p of ctx.state.packs) { const now = all[p.key]; if (now) { now.stage = Math.max(now.stage, p.stage); if (!now.by) { now.by = p.by; now.time = p.time; } now.items = now.items?.length ? now.items : p.items; now.order = now.order || p.order; now.tries = p.tries; } else if (p.shop === "AliExpress" && !p.done) all[p.key] = p; }
+      for (const p of ctx.state.packs) { const now = all[p.key]; if (now) { if (p.stage > now.stage && !(now.stage > 1 && now.stageAt > p.at)) now.stage = p.stage; if (!now.by) { now.by = p.by; now.time = p.time; } now.items = now.items?.length ? now.items : p.items; now.order = now.order || p.order; now.tries = p.tries; } else if (p.shop === "AliExpress" && !p.done) all[p.key] = p; }
       return Object.values(all).filter(p => isLive(p, ctx.now)).sort(nearest).slice(0, MOST); };
     // The mails of other shops: what Claude said, by mail. A sender of 3 mails that were no orders is not read again.
     const kept = storage.get("mails1", {}), mails = rest ? {} : kept;
