@@ -1,0 +1,43 @@
+{
+ "skill": "97be1c24.45591634",
+ "harness": "1.1",
+ "name": "My Packages",
+ "prompt": "a widget to my iphone about tracking packages, beautiful ui, simple, show only tracked packages name and what they include, from Gmail. The dark look with one package large, with an emoji for each category of the items ordered. Arrows to see more packages, sorted by stage: those that arrive first stand first",
+ "look": {
+  "level": 3,
+  "style": "Dark focus",
+  "idea": "Which package is coming and what is inside",
+  "hero": "The shop name, large, with category emoji",
+  "archetype": "headline",
+  "palette": "near-black, white ink, gray contents",
+  "type": "default, 28 bold over 15"
+ },
+ "hosts": [
+  "mail.google.com"
+ ],
+ "location": false,
+ "settings": [],
+ "connector": {
+  "name": "Gmail",
+  "tools": [
+   "search_threads",
+   "get_thread"
+  ],
+  "reads": [
+   "get_thread",
+   "search_threads"
+  ]
+ },
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 30
+  },
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 60
+  }
+ ]
+}
