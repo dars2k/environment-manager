@@ -1,0 +1,8 @@
+{"level": 3, "use": "personal", "core": "each tracked package: what is inside, and the package's name (shop and tracking number)", "asked": "beautiful, simple, only the package name and what it includes", "theme": false, "build": "mail",
+"things": ["cardboard box", "packing tape", "shipping label", "barcode", "parcel locker", "delivery van"],
+"ideas": [
+{"name": "Taped parcels", "body": "a flat kraft box with one tape strip leads each row", "holds": "box closed = on the way, pale box with check = delivered", "detail": "no shading, no barcode", "own": true, "ground": "#FFFFFF #1B1F24 #C98B4B #E9C79A, dark #15181C", "type": "rounded", "rows": "box, contents, shop and number", "fit": 5, "calm": false},
+{"name": "Locker wall", "body": "a deep green field with locker doors", "holds": "each door is one package, a lit door is waiting", "detail": "no handles or screws", "own": false, "ground": "#0F4D3F #FFFFFF #F2C14E, dark #0B332A", "type": "default", "rows": "door with contents inside", "fit": 3, "calm": false},
+{"name": "Shipping labels", "body": "white labels on a clear blue field", "holds": "the big line is the contents, the small line the number", "detail": "no fake barcode", "own": false, "ground": "#1F5FD6 #FFFFFF #0E2A5C, dark #12356F", "type": "default", "rows": "label strip", "fit": 4, "calm": false},
+{"name": "Quiet list", "body": "a white card, ink and gray text, one blue icon", "holds": "icon shape shows the state", "detail": "no boxes, no lines", "own": false, "ground": "#FFFFFF #111418 #2F6FED, dark #121417", "type": "default", "rows": "icon, contents, number", "fit": 4, "calm": true}
+]}
